@@ -79,7 +79,7 @@ document.addEventListener('change', async (e) => {
 async function registerSW() {
   const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   if (!('serviceWorker' in navigator) || (local && !new URLSearchParams(location.search).has('sw'))) return;
-  const reg = await navigator.serviceWorker.register('sw.js');
+  const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
   let asked = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (asked) location.reload(); });
   const offer = (w) => toast('새 버전이 있습니다.', '업데이트', () => { asked = true; w.postMessage('skip'); });

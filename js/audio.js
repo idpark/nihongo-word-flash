@@ -1,0 +1,63 @@
+// 미리 만든 음성 파일(일레븐랩스). 목소리 고르기, 내려받기, 재생
+import { settings } from './state.js';
+import { morae, hira } from './kana.js';
+
+let index = {};
+export const voices = () => Object.entries(index).map(([id, v]) => ({ id, label: v.label }));
+export async function loadIndex() {
+  try { const r = await fetch('audio/index.json'); if (r.ok) index = await r.json(); } catch { /* 음성 파일 없이도 기기 음성으로 동작한다 */ }
+}
+
+// 섞어 듣기: 카드가 바뀔 때마다 목소리를 번갈아 쓰고, 한 단어는 앱을 켜 둔 동안 같은 목소리로 읽는다
+const assigned = new Map();
+let turn = Math.floor(Math.random() * 2);
+export function voiceFor(wid) {
+  const ids = Object.keys(index);
+  if (settings.voice === 'device' || !ids.length) return null;
+  if (ids.includes(settings.voice)) return settings.voice;
+  if (!assigned.has(wid)) assigned.set(wid, ids[turn++ % ids.length]);
+  return assigned.get(wid);
+}
+
+export function urlOf(voice, name) {
+  const h = index[voice]?.files[name];
+  return h ? `audio/${voice}/${name}.mp3?${h}` : null;
+}
+export const moraFile = (h) => `k-${[...h].map((c) => c.codePointAt(0).toString(16)).join('-')}`;
+
+const el = new Audio();
+el.preservesPitch = true;
+let blobUrl;
+// iOS는 화면을 한 번 누른 뒤에야 소리를 허락한다. 첫 터치에 빈 소리를 틀어 풀어 둔다
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+addEventListener('pointerup', () => { if (el.paused && !el.src) { el.src = SILENT; el.play().catch(() => {}); } }, { once: true, capture: true });
+
+export const stopFile = () => el.pause();
+// alive(): 내려받는 사이 다른 소리가 시작됐으면 틀지 않는다. 못 틀면 false
+export async function playFile(url, alive) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`음성 ${r.status}`);
+  const blob = await r.blob();
+  if (!alive()) return;
+  if (blobUrl) URL.revokeObjectURL(blobUrl);
+  blobUrl = URL.createObjectURL(new Blob([blob], { type: 'audio/mpeg' }));
+  el.src = blobUrl;
+  el.defaultPlaybackRate = settings.rate;
+  el.playbackRate = settings.rate;
+  await el.play();
+}
+
+// 오늘 카드의 음성을 미리 받아 두어 바로 나오고 오프라인에서도 들리게 한다
+let run = 0;
+export async function prefetch(list) {
+  const my = ++run;
+  if (navigator.connection?.saveData) return;
+  const names = (w) => [`${w.id}-w`, `${w.id}-x`, ...morae(hira(w.r), w.pos).map((m) => moraFile(m.k ?? m))];
+  const urls = new Set(list.flatMap((w) => names(w).map((n) => urlOf(voiceFor(w.id), n))));
+  // 예문에서 눌러 볼 단어의 발음. 카드의 목소리 순서가 흐트러지지 않게 카드 다음에 정한다
+  for (const id of list.flatMap((w) => w.links?.inExample || [])) urls.add(urlOf(voiceFor(id), `${id}-w`));
+  for (const u of urls) {
+    if (my !== run || !navigator.onLine) return;
+    if (u) try { await fetch(u); } catch { return; }
+  }
+}

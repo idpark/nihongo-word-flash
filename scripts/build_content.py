@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""content/*.txt(손으로 쓴 뜻·예문·이모지) → data/n*.json 에 합치고, 예문 토큰과 단어 연결을 계산한다.
+형식이 틀리거나 단어장에 없는 단어를 쓰면 전부 모아 보여 주고 아무것도 저장하지 않는다."""
+import json, re, sys
+from collections import defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+PARTICLE = {"は": "~은/는", "が": "~이/가", "を": "~을/를", "に": "~에, ~에게", "で": "~에서, ~(으)로",
+            "と": "~와/과", "も": "~도", "の": "~의", "へ": "~(으)로", "から": "~부터, ~에서", "まで": "~까지",
+            "か": "~까? (질문)", "よ": "~요 (강조)", "ね": "~네요", "な": "~한 (명사를 꾸밈)"}
+COPULA = {"です": "~입니다", "でした": "~이었습니다"}
+FORMS = [("ませんでした", "ませんでした(과거 부정·정중)"), ("ました", "ました(과거·정중)"),
+         ("ません", "ません(부정·정중)"), ("ます", "ます(정중)")]
+POS = {"n", "v", "adj-i", "adj-na", "adv", "pron", "int", "adn", "suf"}
+KANJI = r"[一-鿿々]"
+TOKEN = re.compile(r"^([^{}=<]+)(?:\{([^}]+)\})?(?:=([^<]+))?(?:<([^()]+)(?:\(([^)]+)\))?)?$")
+
+
+def hira(s):
+    return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
+
+
+def ruby(jp, kana):
+    """買いました/かいました → [["買","か"], "いました"]"""
+    parts = re.findall(rf"{KANJI}+|[^一-鿿々]+", jp)
+    pat = "".join("(.+)" if re.match(KANJI, p) else f"({re.escape(hira(p))})" for p in parts)
+    m = re.fullmatch(pat, hira(kana))
+    if not m:
+        return None
+    return [[p, g] if re.match(KANJI, p) else p for p, g in zip(parts, m.groups())]
+
+
+def main():
+    levels = {l: json.loads((DATA / f"n{l}.json").read_text("utf8")) for l in (5, 4, 3)}
+    words = {e["id"]: e for v in levels.values() for e in v}
+    index = defaultdict(list)
+    for e in words.values():
+        for k in ("pos", "m", "emoji", "tags", "ex", "links"):
+            e.pop(k, None)
+        for w in [e["w"], *e.get("altW", [])]:
+            index[w].append(e)
+    errors, seen = [], {}
+
+    def resolve(base, reading, where):
+        hits = index.get(base, [])
+        if reading:
+            hits = [e for e in hits if hira(reading) in map(hira, [e["r"], *e.get("altR", [])])]
+        plain = [e for e in hits if "～" not in e["w"]] or hits
+        if len(plain) > 1:  # 같은 표기·같은 읽기가 두 레벨에 있으면 쉬운 쪽
+            if len({e["r"] for e in plain}) > 1:
+                errors.append(f"{where}: 읽기를 정해야 함 {base} {[e['r'] for e in plain]}")
+            plain.sort(key=lambda e: -e["level"])
+        if not plain:
+            errors.append(f"{where}: 단어장에 없음 {base}" + (f"({reading})" if reading else ""))
+            return None
+        return plain[0]["id"]
+
+    for path in sorted((ROOT / "content").glob("batch-*.txt")):
+        for no, line in enumerate(path.read_text("utf8").splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            where = f"{path.name}:{no}"
+            cols = [c.strip() for c in line.split(" | ")]
+            if len(cols) != 7:
+                errors.append(f"{where}: 칸 수 {len(cols)}")
+                continue
+            head, pos, m, emoji, tags, kr, toks = cols
+            wid, w = head.split(" ", 1)
+            e = words.get(wid)
+            if not e or e["w"] != w:
+                errors.append(f"{where}: {wid} 는 {e and e['w']} (적힌 표기 {w})")
+                continue
+            if wid in seen:
+                errors.append(f"{where}: {wid} 중복 ({seen[wid]})")
+            seen[wid] = where
+            if pos not in POS:
+                errors.append(f"{where}: 품사 {pos}")
+            out, prev = [], None
+            for raw in toks.split():
+                if raw == "、":
+                    out.append({"jp": raw})
+                    continue
+                g = TOKEN.match(raw)
+                if not g:
+                    errors.append(f"{where}: 토큰 형식 {raw}")
+                    continue
+                jp, kana, mean, base, breading = g.groups()
+                t = {"jp": jp}
+                if mean is None and base is None and (jp in PARTICLE or jp in COPULA):
+                    t.update(m=PARTICLE.get(jp) or COPULA[jp], pos="particle" if jp in PARTICLE else "copula")
+                    if jp == "です" and prev and prev["jp"].endswith("い") and prev["jp"][:-1] + "う" not in index:  # 형용사 + です
+                        t["m"] = "(정중)"
+                    out.append(t)
+                    prev = t
+                    continue
+                if re.search(KANJI, jp):
+                    if not kana:
+                        errors.append(f"{where}: 읽기 없음 {jp}")
+                        continue
+                    t["kana"] = kana
+                    t["ruby"] = ruby(jp, kana)
+                    if t["ruby"] is None:
+                        errors.append(f"{where}: 후리가나를 나눌 수 없음 {jp}/{kana}")
+                t["m"] = (mean or "").replace("_", " ")
+                if not mean:
+                    errors.append(f"{where}: 뜻 없음 {jp}")
+                if base:
+                    form = next((f for s, f in FORMS if jp.endswith(s)), None)
+                    if base != jp:
+                        t["base"] = base.replace("～", "")
+                    if form:
+                        t["form"] = form
+                    if t.get("base") == jp:
+                        del t["base"]
+                rid = resolve(base or jp, breading or (None if base else kana), where)
+                if rid:
+                    t["id"] = rid
+                out.append(t)
+                prev = t
+            out.append({"jp": "。"})
+            if wid not in [t.get("id") for t in out]:
+                errors.append(f"{where}: 예문에 {w} 가 없음")
+            e.update(pos=pos, m=m, tags=[] if tags == "-" else tags.split(","),
+                     ex={"kr": kr, "tokens": out})
+            if emoji != "-":
+                e["emoji"] = emoji
+
+    # 뜻만 먼저 넣는 단어. 예문까지 쓴 단어는 batch 쪽 내용을 그대로 둔다
+    only = {}
+    for path in sorted((ROOT / "content").glob("meanings-*.txt")):
+        for no, line in enumerate(path.read_text("utf8").splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            where = f"{path.name}:{no}"
+            cols = [c.strip() for c in line.split(" | ")]
+            wid, _, w = cols[0].partition(" ")
+            e = words.get(wid)
+            if len(cols) != 3 or not all(cols) or cols[1] not in POS or not e or e["w"] != w:
+                errors.append(f"{where}: 형식·품사·표기 확인 {line}")
+                continue
+            if wid in only:
+                errors.append(f"{where}: {wid} 중복 ({only[wid]})")
+            only[wid] = where
+            if wid not in seen:
+                e.update(pos=cols[1], m=cols[2])
+    for wid in seen:
+        for t in words[wid]["ex"]["tokens"]:
+            if t.get("id") and "m" not in words[t["id"]]:
+                errors.append(f"{seen[wid]}: 예문 단어의 뜻이 없음 {t['id']} {words[t['id']]['w']} (meanings-*.txt 에 추가)")
+
+    if errors:
+        print("\n".join(errors))
+        print(f"문제 {len(errors)}건 · 저장하지 않음")
+        sys.exit(1)
+    used = defaultdict(list)
+    for wid in seen:
+        ids = [t["id"] for t in words[wid]["ex"]["tokens"] if t.get("id") and t["id"] != wid]
+        words[wid]["links"] = {"inExample": list(dict.fromkeys(ids))}
+        for i in dict.fromkeys(ids):
+            used[i].append(wid)
+    for i, by in used.items():
+        words[i].setdefault("links", {})["usedIn"] = by
+    for l, rows in levels.items():
+        body = ",\n".join(json.dumps(e, ensure_ascii=False) for e in rows)
+        (DATA / f"n{l}.json").write_text(f"[\n{body}\n]\n", "utf8")
+    print(f"{len(seen)}단어 저장 · 뜻만 {len(only.keys() - seen.keys())} · 이모지 {sum('emoji' in words[i] for i in seen)} · 예문에서 연결된 단어 {len(used)}")
+
+
+if __name__ == "__main__":
+    main()

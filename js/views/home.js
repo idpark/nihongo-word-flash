@@ -1,0 +1,35 @@
+import { words, total } from '../data.js';
+import { settings } from '../state.js';
+import { allCards, studyDays, getMeta } from '../db.js';
+import { dayKey, streak } from '../srs.js';
+import { ICON } from '../ui.js';
+import { plan } from '../plan.js';
+
+export async function enter(app, alive) {
+  const today = dayKey();
+  const [cards, days, lastBackup] = await Promise.all([allCards(), studyDays(), getMeta('lastBackup')]);
+  const p = await plan(cards, today);
+  if (!alive()) return;
+  const n = p.fresh.length, r = p.due.length, sum = n + r;
+  const dayNo = days.length + (days.includes(today) ? 0 : 1), run = streak(days, today);
+  const mix = [5, 4, 3].map((l) => [l, p.fresh.filter((w) => w.level === l).length]).filter(([, c]) => c).map(([l, c]) => `N${l} ${c}`).join(' · ');
+  const started = { 5: 0, 4: 0, 3: 0 };
+  new Set(cards.map((c) => c.wid)).forEach((id) => { const w = words.get(id); if (w && !w.group) started[w.level]++; });
+  const cta = p.touched ? '이어서 하기' : '오늘의 플래시카드 시작';
+  const out = p.noMore ? '준비된 단어를 모두 시작했습니다. 복습은 계속됩니다.' : '';
+  const stale = days.length >= 7 && (!lastBackup || Date.now() - Date.parse(lastBackup) > 14 * 864e5);
+  app.className = 'home';
+  app.innerHTML = `
+    <div class="bar"><h1 class="num">${dayNo}일차</h1>${run > 1 ? `<span class="sub num">연속 ${run}일</span>` : ''}
+      <a class="icon" href="#/settings" aria-label="설정" style="color:inherit">${ICON.gear}</a></div>
+    <section class="card">
+      ${sum ? `<p class="big num">${sum}<small>장 남음</small></p>
+        <p class="mix sub num">${[n && `새 단어 ${n} (${mix})`, r && `복습 ${r}`].filter(Boolean).join(' · ')}</p>
+        <a class="primary" href="#/flash" style="text-align:center;text-decoration:none;line-height:2rem">${cta}</a>
+        ${p.throttled ? '<p class="sub" style="margin-top:.9rem">복습이 100장 넘게 밀려 오늘은 새 단어를 3개로 줄였습니다.</p>' : ''}`
+      : `<p style="font-size:1.4rem;font-weight:700">오늘 카드를 모두 마쳤습니다</p><p class="sub" style="margin-top:.5rem">${out || '내일 복습할 카드가 준비됩니다.'}</p>`}
+    </section>
+    <a class="daylink" href="#/days"><span>날짜별 보기</span><span class="sub num">${days.length ? `공부한 날 ${days.length}일` : '오늘 단어 보기'}</span>${ICON.next}</a>
+    <ul class="levels" aria-label="레벨별로 시작한 단어">${[5, 4, 3].map((l) => `<li><b>N${l}</b><span class="track"><i style="width:${(started[l] / total[l]) * 100}%"></i></span><span class="sub num">${started[l]} / ${total[l].toLocaleString()}</span></li>`).join('')}</ul>
+    <p class="foot sub">${settings.script === 'kana' ? '히라가나 중심' : '한자 중심'}으로 보는 중${stale ? ' · <a href="#/settings" style="color:inherit">백업한 지 오래되었습니다</a>' : ''}</p>`;
+}

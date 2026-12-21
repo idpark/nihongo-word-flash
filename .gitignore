@@ -1,0 +1,6 @@
+sources/
+.DS_Store
+__pycache__/
+.venv/
+.playwright-mcp/
+audio-sample/

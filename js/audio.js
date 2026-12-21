@@ -55,10 +55,19 @@ export async function prefetch(list) {
   const urls = new Set(list.flatMap((w) => names(w).map((n) => urlOf(voiceFor(w.id), n))));
   // 예문에서 눌러 볼 단어의 발음
   for (const id of list.flatMap((w) => w.links?.inExample || [])) urls.add(urlOf(voiceFor(id), `${id}-w`));
-  const todo = [...urls].filter(Boolean);
+  const todo = [...urls].filter(Boolean), tries = new Map();
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (todo.length && my === run && navigator.onLine) {
-      try { await (await fetch(todo.shift())).blob(); } catch { return; }
+      const u = todo.shift();
+      try {
+        const r = await fetch(u);
+        if (!r.ok) throw new Error(`음성 ${r.status}`);
+        await r.blob();
+      } catch {
+        const n = (tries.get(u) || 0) + 1;
+        tries.set(u, n);
+        if (n < 3) { todo.push(u); await new Promise((ok) => setTimeout(ok, 500 * n)); }
+      }
     }
   }));
 }

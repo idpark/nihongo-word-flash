@@ -9,18 +9,19 @@ self.addEventListener('activate', (e) => e.waitUntil(
 self.addEventListener('message', (e) => { if (e.data === 'skip') self.skipWaiting(); });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  if (e.request.url.includes('/audio/') && e.request.url.includes('.mp3?')) return e.respondWith(audio(e.request));
+  if (e.request.url.includes('/audio/') && e.request.url.includes('.mp3?')) return e.respondWith(audio(e));
   e.respondWith(caches.open(CACHE).then((c) => c.match(e.request.mode === 'navigate' ? './' : e.request, { ignoreSearch: true })).then((r) => r || fetch(e.request)));
 });
 
 // 음성은 처음 들을 때 받아 저장한다. 주소 뒤의 값이 바뀌면(다시 만든 음성) 옛 파일을 지우고 새로 받는다
-async function audio(req) {
-  const c = await caches.open(AUDIO), hit = await c.match(req);
+async function audio(e) {
+  const req = e.request, c = await caches.open(AUDIO), hit = await c.match(req);
   if (hit) return hit;
   const r = await fetch(req);
   if (r.status === 200) {
     const copy = r.clone();
-    c.delete(req, { ignoreSearch: true }).then(() => c.put(req, copy)).catch(() => {});
+    await c.delete(req, { ignoreSearch: true });
+    await c.put(req, copy).catch(() => {}); // 저장 공간이 없어도 소리는 낸다
   }
   return r;
 }

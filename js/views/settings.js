@@ -23,7 +23,7 @@ export async function enter(app, alive) {
     </div>
     <h2>소리</h2><div class="set">
       ${check('autoplay', '자동으로 읽어 주기', '카드가 나올 때 단어를 들려줍니다')}
-      <label><span>목소리<span class="sub">섞어 듣기는 카드마다 목소리가 바뀝니다</span></span><select data-k="voice">${[['mix', '섞어 듣기'], ...voices().map((v) => [v.id, v.label]), ['device', '기기 음성']].map(([id, l]) => `<option value="${id}" ${settings.voice === id ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label><span>목소리<span class="sub">섞어 듣기는 단어마다 목소리가 다릅니다</span></span><select data-k="voice">${[['mix', '섞어 듣기'], ...voices().map((v) => [v.id, v.label]), ['device', '기기 음성']].map(([id, l]) => `<option value="${id}" ${settings.voice === id ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label><span>읽는 속도</span><input type="range" min="0.5" max="1.2" step="0.1" value="${settings.rate}" data-k="rate"><output class="num">${settings.rate}</output></label>
       <div><span class="t">들어 보기<span class="sub">음성의 악센트는 틀릴 수 있어 화면 표시가 기준입니다</span></span><button class="quiet" data-do="test">🔊 예문</button></div>
     </div>

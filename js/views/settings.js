@@ -3,6 +3,7 @@ import { settings, setSetting, loadSettings } from '../state.js';
 import { exportAll, importAll, checkBackup, setMeta, getMeta } from '../db.js';
 import { ICON, toast } from '../ui.js';
 import { speakExample } from '../tts.js';
+import { migrate } from '../migrate.js';
 import { voices } from '../audio.js';
 
 const SAMPLES = ['n5-0044', 'n4-0092', 'n3-2133', 'n3-0743'];
@@ -16,8 +17,9 @@ export async function enter(app, alive) {
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/" aria-label="홈으로" style="color:inherit">${ICON.back}</a><h1>설정</h1></div>
     <h2>학습</h2><div class="set">
-      <label><span>하루 새 단어<span class="sub">한 단어마다 카드 2장이 생깁니다</span></span><input type="range" min="5" max="30" step="1" value="${settings.newPerDay}" data-k="newPerDay"><output class="num">${settings.newPerDay}</output></label>
+      <label><span>하루 새 단어<span class="sub">한 단어마다 뜻·읽기·듣기 테스트가 생깁니다</span></span><input type="range" min="5" max="30" step="1" value="${settings.newPerDay}" data-k="newPerDay"><output class="num">${settings.newPerDay}</output></label>
       <label><span>문자 표시<span class="sub">크게 보여 줄 글자</span></span><select data-k="script"><option value="kana" ${settings.script === 'kana' ? 'selected' : ''}>히라가나 중심</option><option value="kanji" ${settings.script === 'kanji' ? 'selected' : ''}>한자 중심</option></select></label>
+      ${check('selfGrade', '스스로 채점', '4지선다 대신 정답을 보고 알았음·몰랐음을 누릅니다')}
       ${check('romaji', '로마자 보기', '히라가나에 익숙해지면 끄세요')}
       ${check('accent', '악센트 보기', '높낮이와 박자 악보')}
     </div>
@@ -69,6 +71,7 @@ async function restore(input) {
     if (!confirm(`카드 ${b.data.cards.length}장이 든 백업입니다. 지금 기록을 지우고 이 기록으로 바꿀까요?`)) return;
     await importAll(b);
     await loadSettings();
+    await migrate();
     toast('복원했습니다.');
     location.hash = '#/';
   } catch (e) { toast(`복원하지 못했습니다. ${e.message}`); }

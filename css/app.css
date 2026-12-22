@@ -2,7 +2,7 @@
 :root {
   color-scheme: light dark;
   --desk: #dfe6e8; --card: #fff; --line: #c3ced2; --ink: #17252d; --sub: #536770;
-  --sheet: #d8343f; --sheet-ink: #fff; --blue: #0b62b8; --fill: #edf2f3;
+  --sheet: #d8343f; --sheet-ink: #fff; --blue: #0b62b8; --fill: #edf2f3; --ok: #187a48;
   --key: #17252d; --key-ink: #fff; --ring: #8d9ba1; --shadow: 0 1px 2px #17252d1f, 0 10px 28px #17252d17;
   --ko: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
   --jp: "Klee", "Klee One", "YuKyokasho Yoko", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
@@ -10,7 +10,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --desk: #11181d; --card: #1c262c; --line: #35444c; --ink: #e8eff1; --sub: #9fb1b9;
-    --sheet: #c22f3a; --blue: #7fbcf7; --fill: #26333a;
+    --sheet: #c22f3a; --blue: #7fbcf7; --fill: #26333a; --ok: #6fd39c;
     --key: #e8eff1; --key-ink: #11181d; --ring: #5e6d75; --shadow: 0 1px 2px #0006, 0 10px 28px #0004;
   }
 }
@@ -248,3 +248,31 @@ dialog .face { padding: .5rem 0 1rem; }
 .v-hard { background: var(--blue); }
 .v-again { background: var(--sheet); }
 .chip small { font-size: .8rem; }
+
+/* 오늘의 학습: 보기 → 바로 테스트 */
+.learn .card { cursor: default; }
+.learn .see { min-height: auto; }
+.wide { width: 100%; min-height: 3.25rem; }
+.kr-prompt { font-size: 1.7rem; font-weight: 700; line-height: 1.35; }
+.say-big { width: 6rem; height: 6rem; border-radius: 50%; background: var(--fill); font-size: 2.6rem; }
+.choices { display: grid; gap: .5rem; margin-bottom: .5rem; }
+.choices button { min-height: 3.4rem; display: flex; align-items: center; gap: .75rem; padding: .45rem .9rem; border-radius: .9rem; background: var(--card); box-shadow: var(--shadow); text-align: left; font-size: 1.15rem; }
+.choices button:disabled { opacity: 1; cursor: default; }
+.choices .n { flex: none; width: 1.5rem; height: 1.5rem; border-radius: .4rem; border: 1.5px solid var(--sub); color: var(--sub); font-size: .8rem; line-height: 1.3rem; text-align: center; }
+.choices small { margin-left: auto; color: var(--sub); font-size: .9rem; }
+.choices .right { box-shadow: inset 0 0 0 2px var(--ok); }
+.choices .right .n { background: var(--ok); border-color: var(--ok); color: var(--card); }
+.choices .wrong { box-shadow: inset 0 0 0 2px var(--sheet); }
+.choices .wrong .n { background: var(--sheet); border-color: var(--sheet); color: var(--card); }
+.reveal { width: 100%; display: grid; justify-items: center; gap: .3rem; margin-top: .75rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.reveal .emoji { width: 4.5rem; }
+.ans-w { font-size: 1.8rem; }
+.self { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.self button { min-height: 3.25rem; }
+.step.big { justify-content: center; background: var(--card); box-shadow: var(--shadow); }
+.q-ex { width: 100%; }
+.q-ex .line { font-size: 1.35rem; line-height: 2; }
+.q-ex u.target { text-decoration-thickness: 2px; text-underline-offset: .3em; font-weight: 700; }
+.q-ex .ctx { font-size: .95rem; margin-bottom: .2rem; }
+.q-ex .who { font-size: .8rem; }
+.dispute { margin-bottom: .5rem; font-size: .92rem; }

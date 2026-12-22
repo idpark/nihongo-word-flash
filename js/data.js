@@ -35,6 +35,9 @@ export function emojiSrc(e) {
   return `emoji/${(c.includes('200d') ? c : c.filter((x) => x !== 'fe0f')).join('-')}.svg`;
 }
 
+// 한자로 쓰는 단어는 앞면에 한자만 보여 준다. 한자가 있어도 평소 히라가나로 쓰는 단어(uk)는 히라가나 단어처럼 다룬다
+export const kanjiFront = (w) => /[一-鿿々]/.test(w.w) && !w.uk;
+
 // 히라가나 중심이면 가나를 크게, 한자 중심이면 표기를 크게
 export function faces(w, mode) {
   const kana = hira(w.r);

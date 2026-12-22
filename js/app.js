@@ -5,15 +5,16 @@ import { getUser, putUser } from './db.js';
 import { toast, openWord, closeSheet, moraRomaji, wordHTML } from './ui.js';
 import { speakMora, speakWord, speakExample, playBeats } from './tts.js';
 import { loadIndex } from './audio.js';
+import { migrate } from './migrate.js';
 import * as home from './views/home.js';
-import * as flash from './views/flash.js';
+import * as learn from './views/learn.js';
 import * as days from './views/days.js';
 import * as story from './views/story.js';
 import * as stats from './views/stats.js';
 import * as settingsView from './views/settings.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
-const VIEWS = { '': home, flash, days, story, stats, settings: settingsView };
+const VIEWS = { '': home, learn, flash: learn, days, story, stats, settings: settingsView };
 let view, seq = 0;
 
 async function route() {
@@ -94,6 +95,7 @@ async function registerSW() {
 
 try {
   await Promise.all([loadWords(), loadSettings(), loadIndex()]);
+  await migrate();
   addEventListener('hashchange', route);
   await route();
   registerSW().catch(console.error);

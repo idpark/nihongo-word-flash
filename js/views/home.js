@@ -18,7 +18,7 @@ export async function enter(app, alive) {
   const mix = [5, 4, 3].map((l) => [l, p.fresh.filter((w) => w.level === l).length]).filter(([, c]) => c).map(([l, c]) => `N${l} ${c}`).join(' · ');
   const started = { 5: 0, 4: 0, 3: 0 };
   new Set(cards.map((c) => c.wid)).forEach((id) => { const w = words.get(id); if (w && !w.group) started[w.level]++; });
-  const cta = p.touched ? '이어서 하기' : '오늘의 플래시카드 시작';
+  const cta = p.touched ? '이어서 하기' : '오늘의 학습 시작';
   const out = p.noMore ? '준비된 단어를 모두 시작했습니다. 복습은 계속됩니다.' : '';
   const stale = days.length >= 7 && (!lastBackup || Date.now() - Date.parse(lastBackup) > 14 * 864e5);
   app.className = 'home';
@@ -26,11 +26,11 @@ export async function enter(app, alive) {
     <div class="bar"><h1 class="num">${dayNo}일차</h1>${run > 1 ? `<span class="sub num">연속 ${run}일</span>` : ''}
       <a class="icon" href="#/settings" aria-label="설정" style="color:inherit">${ICON.gear}</a></div>
     <section class="card">
-      ${sum ? `<p class="big num">${sum}<small>장 남음</small></p>
-        <p class="mix sub num">${[n && `새 단어 ${n} (${mix})`, r && `복습 ${r}`].filter(Boolean).join(' · ')}</p>
-        <a class="primary" href="#/flash" style="text-align:center;text-decoration:none;line-height:2rem">${cta}</a>
-        ${p.throttled ? '<p class="sub" style="margin-top:.9rem">복습이 100장 넘게 밀려 오늘은 새 단어를 3개로 줄였습니다.</p>' : ''}`
-      : `<p style="font-size:1.4rem;font-weight:700">오늘 카드를 모두 마쳤습니다</p><p class="sub" style="margin-top:.5rem">${out || '내일 복습할 카드가 준비됩니다.'}</p>`}
+      ${sum ? `<p class="big num">${sum}<small>개 남음</small></p>
+        <p class="mix sub num">${[n && `새 단어 ${n} (${mix})`, r && `테스트 ${r}`].filter(Boolean).join(' · ')}</p>
+        <a class="primary" href="#/learn" style="text-align:center;text-decoration:none;line-height:2rem">${cta}</a>
+        ${p.throttled ? '<p class="sub" style="margin-top:.9rem">복습 테스트가 150개 넘게 밀려 오늘은 새 단어를 3개로 줄였습니다.</p>' : ''}`
+      : `<p style="font-size:1.4rem;font-weight:700">오늘 학습을 모두 마쳤습니다</p><p class="sub" style="margin-top:.5rem">${out || '내일 테스트할 문제가 준비됩니다.'}</p>`}
     </section>
     ${stories.length ? (() => { const no = storyNo(cards); const s = stories[no - 1]; return `<a class="daylink" href="#/story${no ? `/${no}` : ''}"><span>📖 미나와 켄 이야기</span><span class="sub num">${no}화 <span lang="ja">${esc(s.title)}</span></span>${ICON.next}</a>`; })() : ''}
     <a class="daylink" href="#/stats"><span>📊 학습 진척</span><span class="sub num">익힌 단어 보기</span>${ICON.next}</a>

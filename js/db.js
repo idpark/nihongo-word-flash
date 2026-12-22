@@ -51,16 +51,10 @@ export const undoReview = (key, restore, remove) => tx(['cards', 'reviews'], 're
   return req(s('reviews').delete(key));
 });
 
-// 건너뛴 단어를 처음 상태로: 카드와 '건너뜀' 기록을 지워 새 단어로 다시 나오게 한다.
-// 그 뒤에 한 번이라도 채점한 단어(reps > 1)는 건드리지 않는다
-export const unskip = (wids, day) => tx(['cards', 'reviews'], 'readwrite', async (s) => {
-  const undo = new Set();
-  for (const wid of wids) {
-    const c = await req(s('cards').get(`${wid}:A`));
-    if (c?.known && c.reps === 1) { undo.add(wid); s('cards').delete(c.id); }
-  }
-  for (const r of await req(s('reviews').index('day').getAll(day))) if (r.g === 'known' && undo.has(r.wid)) s('reviews').delete(r.key);
-  return undo.size;
+// 카드 바꾸기: remove 의 카드를 지우고 put 의 카드를 넣는다 (예전 카드 옮기기)
+export const replaceCards = (remove, put) => tx(['cards'], 'readwrite', (s) => {
+  remove.forEach((id) => s('cards').delete(id));
+  put.forEach((c) => s('cards').put(c));
 });
 
 export const getUser = async (wid) => (await tx(['userCards'], 'readonly', (s) => req(s('userCards').get(wid)))) || { wid };
@@ -78,8 +72,9 @@ const DAY = /^\d{4}-\d\d-\d\d$/;
 export function checkBackup(b, isWord) {
   if (b?.app !== NAME || b.version !== 1 || !b.data) throw new Error('이 앱의 백업 파일이 아닙니다.');
   if (!STORES.every((n) => Array.isArray(b.data[n]))) throw new Error('백업 파일이 손상되었습니다.');
-  const okCard = (c) => isWord(c?.wid) && /^[ABCDE]$/.test(c.type) && c.id === `${c.wid}:${c.type}` && DAY.test(c.due) && DAY.test(c.start)
-    && (c.last === null || DAY.test(c.last)) && [c.ivl, c.ease, c.reps, c.lapses].every(Number.isFinite);
+  // 테스트 카드(단계)와 예전 카드(A·B·E, 간격) 둘 다 읽는다. 예전 카드는 다시 열 때 테스트 카드로 옮긴다
+  const okCard = (c) => isWord(c?.wid) && c.id === `${c.wid}:${c.type}` && DAY.test(c.due) && DAY.test(c.start) && (c.last === null || DAY.test(c.last))
+    && (/^(mean|read|listen)$/.test(c.type) ? [c.step, c.reps, c.lapses].every(Number.isFinite) : /^[ABCDE]$/.test(c.type) && [c.ivl, c.ease, c.reps, c.lapses].every(Number.isFinite));
   if (!b.data.cards.every(okCard)) throw new Error('백업 파일에 읽을 수 없는 카드가 있습니다.');
   if (!b.data.reviews.every((r) => DAY.test(r?.day)) || !b.data.userCards.every((u) => isWord(u?.wid)) || !b.data.meta.every((m) => typeof m?.key === 'string')) throw new Error('백업 파일이 손상되었습니다.');
   return b;

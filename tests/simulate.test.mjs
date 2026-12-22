@@ -6,30 +6,30 @@ import * as S from '../js/srs.js';
 
 const real = [5, 4, 3].flatMap((l) => JSON.parse(readFileSync(new URL(`../data/n${l}.json`, import.meta.url))));
 const words = real.map((w) => ({ ...w, ex: w.ex || {} })); // 모든 단어가 준비되었다고 가정
-const byId = new Map(words.map((w) => [w.id, w]));
+const kanji = (w) => /[一-鿿々]/.test(w.w) && !w.uk;
 
 test('60일 시뮬레이션', () => {
   const cards = new Map(), load = [];
   let today = '2026-12-22', rnd = 7;
-  const pick = () => { rnd = (rnd * 16807) % 2147483647; const x = rnd / 2147483647; return x < 0.1 ? 'again' : x < 0.2 ? 'hard' : x < 0.92 ? 'good' : 'easy'; };
+  const right = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647 < 0.85; };
   for (let d = 0; d < 60; d++) {
-    const due = S.dueCards([...cards.values()], today);
+    const due = S.dueTests([...cards.values()], today);
     const quota = S.newQuota({ limit: 15, throttled: due.length > S.TOTAL_GUARD, cards: [...cards.values()], today });
     const fresh = S.pickNew(words, new Set([...cards.values()].map((c) => c.wid)), quota);
-    const q = [...due, ...fresh.map((w) => S.newCard(w.id, 'A', today))];
-    assert.equal(new Set(q.map((c) => c.wid)).size, q.length, '하루에 같은 단어 두 장');
-    load.push(q.length);
+    const q = [...due];
+    for (const w of fresh) for (const c of S.newTests(w, today, kanji(w))) { cards.set(c.id, c); if (c.due === today) q.push(c); }
+    let n = 0;
     while (q.length) {
-      const c = q.shift(), g = pick(), n = S.grade(c, g, today);
-      cards.set(n.id, n);
-      if (g === 'again') { q.push(n); continue; }
-      assert.ok(n.due > today);
-      const t = S.secondType(byId.get(c.wid));
-      if (c.type === 'A' && !cards.has(`${c.wid}:${t}`)) cards.set(`${c.wid}:${t}`, S.newCard(c.wid, t, today, S.addDays(today, 1)));
+      const c = cards.get(q.shift().id), x = S.answer(c, right(), today);
+      cards.set(x.id, x);
+      n++;
+      if (x.due === today) q.push(x); else assert.ok(x.due > today);
+      assert.ok(n < 2000, '끝나지 않음');
     }
-    assert.equal(S.dueCards([...cards.values()], today).length, 0, '마친 뒤 카드가 남음');
+    load.push(n);
+    assert.equal(S.dueTests([...cards.values()], today).length, 0, '마친 뒤 테스트가 남음');
     today = S.addDays(today, 1);
   }
-  console.log('하루 카드 수', load.join(' '));
-  assert.ok(Math.max(...load) <= 200);
+  console.log('하루 문제 수', load.join(' '));
+  assert.ok(Math.max(...load) <= 300);
 });

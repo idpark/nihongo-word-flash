@@ -13,25 +13,35 @@ test('새벽 4시 전은 전날', () => {
   assert.equal(S.dayKey(new Date(2026, 11, 22, 4, 0).getTime()), '2026-12-22');
   assert.equal(S.addDays('2026-12-31', 1), '2027-01-01');
 });
-test('첫 채점: 다시=오늘, 어려움·알맞음=내일, 쉬움=3일 뒤', () => {
-  const c = S.newCard('w', 'A', T);
-  const due = (g) => S.diffDays(S.grade(c, g, T).due, T);
-  assert.deepEqual(['again', 'hard', 'good', 'easy'].map(due), [0, 1, 1, 3]);
-  assert.equal(S.grade(S.grade(c, 'again', T), 'good', T).ivl, 1);
+test('단계 사다리: 맞히면 한 단계씩, 틀리면 1단계, 느리면 그대로', () => {
+  let c = S.newTests({ id: 'w' }, T, true).find((x) => x.type === 'mean');
+  assert.equal(c.step, 0); assert.equal(c.due, T);
+  c = S.answer(c, true, T); assert.equal(c.step, 1); assert.equal(c.due, T);       // 공부 끝날 때 다시
+  c = S.answer(c, true, T); assert.equal(c.step, 2); assert.equal(c.due, S.addDays(T, 1));
+  const gaps = [];
+  for (let i = 0; i < 6; i++) { c = S.answer(c, true, c.due); gaps.push(S.diffDays(c.due, c.last)); }
+  assert.deepEqual(gaps, [3, 7, 14, 30, 60, 60]);
+  const slow = S.answer({ ...c, step: 3 }, true, T, { ms: 15000 }); assert.equal(slow.step, 3); assert.equal(slow.due, S.addDays(T, 3));
+  const fast0 = S.answer({ ...c, step: 0 }, true, T, { ms: 15000 }); assert.equal(fast0.step, 1); // 오늘 배운 단어는 느려도 오른다
+  const miss = S.answer({ ...c, step: 5 }, false, T); assert.equal(miss.step, 1); assert.equal(miss.due, T); assert.equal(miss.lapses, c.lapses + 1);
 });
-test('간격은 어려움 < 알맞음 < 쉬움, 상한 365', () => {
-  for (const ivl of [1, 3, 10, 40]) {
-    const c = { ...S.newCard('w', 'A', T), ivl, reps: 3 };
-    const [h, g, e] = ['hard', 'good', 'easy'].map((x) => S.grade(c, x, T).ivl);
-    assert.ok(ivl < h && h < g && g < e, `${ivl}: ${h} ${g} ${e}`);
-  }
-  assert.equal(S.grade({ ...S.newCard('w', 'A', T), ivl: 300 }, 'easy', T).ivl, 365);
+test('새 단어 카드: 한자 단어는 뜻·읽기·듣기, 가나 단어는 읽기 없음, 듣기는 내일부터', () => {
+  assert.deepEqual(S.newTests({ id: 'w' }, T, true).map((c) => [c.type, c.step, c.due]), [['mean', 0, T], ['read', 0, T], ['listen', 2, S.addDays(T, 1)]]);
+  assert.deepEqual(S.newTests({ id: 'w' }, T, false).map((c) => c.type), ['mean', 'listen']);
 });
-test('틀리면 간격이 줄고, 같은 날 두 번 틀려도 한 번만 벌점', () => {
-  const c = { ...S.newCard('w', 'A', T), ivl: 20, reps: 5 };
-  const a = S.grade(c, 'again', T), b = S.grade(a, 'again', T);
-  assert.equal(a.ivl, 6); assert.equal(b.ivl, 6); assert.equal(b.lapses, 1); assert.equal(a.due, T);
-  assert.equal(S.grade(b, 'good', T).due, S.addDays(T, 6));
+test('오늘 테스트: 복습(2단계 이상) 먼저, 오늘 남긴 것은 뒤, 내일 것은 빼기', () => {
+  const [m, r, l] = S.newTests({ id: 'w' }, T, true);
+  const old = { ...S.newTests({ id: 'v' }, '2026-12-01', false)[0], step: 4, due: T };
+  const q = S.dueTests([m, r, l, old, { ...old, id: 'x:mean', due: S.addDays(T, 2) }], T);
+  assert.deepEqual(q.map((c) => c.id), ['v:mean', ...[m, r].map((c) => c.id).sort((a, b) => S.hash(a + T) - S.hash(b + T))]);
+});
+test('예전 카드 옮기기: 복습 간격으로 단계, 밀린 것은 오늘, 듣기는 내일', () => {
+  const A = { id: 'a:A', wid: 'a', type: 'A', start: '2026-12-10', due: '2026-12-20', last: '2026-12-13', ivl: 7, reps: 3, lapses: 0, relearn: false };
+  const B = { ...A, id: 'a:B', type: 'B', ivl: 1 };
+  const K = { ...A, id: 'k:A', wid: 'k', ivl: 0, relearn: true, due: T };
+  const out = S.fromOld([A, B, K], (wid) => wid === 'a', T);
+  assert.deepEqual(out.map((c) => [c.id, c.step, c.due]), [['a:mean', 4, T], ['a:read', 4, T], ['a:listen', 2, S.addDays(T, 1)], ['k:mean', 1, T], ['k:listen', 2, S.addDays(T, 1)]]);
+  assert.deepEqual([1, 2, 3, 7, 14, 30, 60, 200].map(S.stepOfIvl), [2, 2, 3, 4, 5, 6, 7, 7]);
 });
 test('완성된 날까지 신규: 하루 15개, 레벨 비율 유지, 중복 없음', () => {
   const started = new Set(), lv = { 5: 0, 4: 0, 3: 0 }, days = words.filter((w) => w.ex).length / 15;
@@ -45,16 +55,8 @@ test('완성된 날까지 신규: 하루 15개, 레벨 비율 유지, 중복 없
   for (let d = 9; d < days - 1; d++) S.pickNew(words, started, 15).forEach((w) => { assert.ok(!started.has(w.id) && w.ex); started.add(w.id); });
   assert.ok(S.pickNew(words, started, 99).length <= 15);
 });
-test('같은 단어 카드는 하루에 한 장', () => {
-  const a = { ...S.newCard('w', 'A', '2026-12-21', T), reps: 1, ivl: 1 }, b = S.newCard('w', 'B', '2026-12-21', T);
-  const q = S.dueCards([a, b], T);
-  assert.equal(q.length, 1); assert.equal(q[0].type, 'B');
-  assert.equal(S.dueCards([a, S.grade(b, 'good', T)], T).length, 0);
-  assert.equal(S.dueCards([a, S.grade(b, 'again', T)], T)[0].type, 'B');
-  assert.equal(S.dueCards([a, S.grade(b, 'good', T)], S.addDays(T, 1)).length, 1);
-});
-test('신규 한도: 오늘 시작한 만큼 빼고, 아는 단어는 빼지 않고, 밀리면 3개', () => {
-  const cards = [S.newCard('a', 'A', T), S.newCard('b', 'A', T), { ...S.newCard('c', 'A', T), known: true }];
+test('신규 한도: 오늘 시작한 단어 수만큼 빼고, 밀리면 3개', () => {
+  const cards = [...S.newTests({ id: 'a' }, T, true), ...S.newTests({ id: 'b' }, T, false), ...S.newTests({ id: 'old' }, '2026-12-20', true)];
   assert.equal(S.newQuota({ limit: 15, cards, today: T }), 13);
   assert.equal(S.newQuota({ limit: 15, throttled: true, cards, today: T }), 1);
 });
@@ -84,10 +86,9 @@ test('예문에서 누를 수 있는 단어에는 모두 한국어 뜻이 있다
   assert.deepEqual(none.map((t) => t.jp), []);
 });
 test('날짜별 단어: 그날 처음 배운 것과 복습한 것을 나눈다', () => {
-  const A = (id, day, x = {}) => ({ ...S.newCard(id, 'A', day), ...x });
-  const cards = [A('a', T), A('b', T), A('k', T, { known: true }), A('old', '2026-12-20'), S.newCard('a', 'B', T)];
-  const r = S.dayWords(cards, ['b', 'old', 'a', 'b', 'k'].map((wid) => ({ wid })), T);
-  assert.deepEqual(r, { fresh: ['b', 'a'], reviewed: ['old'], skipped: ['k'] });
+  const cards = [...S.newTests({ id: 'a' }, T, true), ...S.newTests({ id: 'b' }, T, false), ...S.newTests({ id: 'old' }, '2026-12-20', true)];
+  const r = S.dayWords(cards, ['b', 'old', 'a', 'b'].map((wid) => ({ wid })), T);
+  assert.deepEqual(r, { fresh: ['b', 'a'], reviewed: ['old'] });
 });
 test('박과 특수 박', () => {
   assert.deepEqual(K.morae('かんじ').map((m) => m.k), ['か', 'ん', 'じ']);
@@ -105,7 +106,7 @@ test('악센트 표기와 높낮이', () => {
   assert.equal(K.accentType(2, 2)[0], '미고형');
 });
 test('백업 검사: 정상은 통과, 망가진 파일은 거부', () => {
-  const ok = { app: 'nihongo-word-flash', version: 1, data: { cards: [S.newCard('n5-0001', 'A', T)], reviews: [{ day: T }], userCards: [], meta: [] } };
+  const ok = { app: 'nihongo-word-flash', version: 1, data: { cards: [...S.newTests({ id: 'n5-0001' }, T, true), { id: 'n5-0002:A', wid: 'n5-0002', type: 'A', start: T, due: T, last: null, ivl: 0, ease: 2.5, reps: 0, lapses: 0 }], reviews: [{ day: T }], userCards: [], meta: [] } };
   const is = (id) => words.some((w) => w.id === id);
   assert.ok(checkBackup(ok, is));
   for (const bad of [null, {}, { ...ok, app: 'x' }, { ...ok, data: { ...ok.data, cards: [{ wid: 'zz' }] } }, { ...ok, data: { ...ok.data, reviews: null } }]) assert.throws(() => checkBackup(bad, is));
@@ -133,32 +134,76 @@ test('미나와 켄 이야기: 한 화에 그 화의 15단어가 모두 나오�
 });
 test('학습 진척: 시작·익힘·정답률·예보·자주 틀리는 단어', async () => {
   const { learningStats } = await import('../js/stats.js');
-  const T = '2026-12-23', ws = words.filter((w) => w.ex).slice(0, 3);
-  const [a, b, c] = ws.map((w) => w.id);
-  const cards = [
-    { ...S.newCard(a, 'A', '2026-12-01'), ivl: 10, due: '2026-12-25', reps: 3 },
-    { ...S.newCard(a, 'B', '2026-12-02'), ivl: 8, due: '2026-12-24', reps: 2 },
-    { ...S.newCard(b, 'A', '2026-12-20'), ivl: 1, due: '2026-12-21', reps: 1 },
-    { ...S.newCard(c, 'A', T), known: true, ivl: 120, due: '2027-04-22' },
-  ];
+  const T = '2026-12-23', ws = words.filter((w) => w.ex).slice(0, 2);
+  const [a, b] = ws.map((w) => w.id);
+  const at = (wid, type, step, due) => ({ ...S.newTests({ id: wid }, '2026-12-01', true).find((c) => c.type === type), step, due });
+  const cards = [at(a, 'mean', 4, '2026-12-25'), at(a, 'read', 5, '2026-12-24'), at(a, 'listen', 1, T), at(b, 'mean', 4, '2026-12-21'), at(b, 'read', 2, '2026-12-24'), at(b, 'listen', 2, '2027-01-30')];
   const reviews = [
-    { day: '2026-12-22', cid: `${b}:A`, wid: b, g: 'again', knew: [] },
-    { day: '2026-12-21', cid: `${b}:A`, wid: b, g: 'again', knew: [] },
-    { day: T, cid: `${a}:A`, wid: a, g: 'good', knew: ['sound', 'kana'] },
-    { day: T, cid: `${b}:A`, wid: b, g: 'hard', knew: ['sound'] },
-    { day: '2026-12-01', cid: `${a}:A`, wid: a, g: 'good', knew: ['sound'] },
-    { day: T, cid: `${c}:A`, wid: c, g: 'known' },
+    { day: '2026-12-22', cid: `${b}:read`, wid: b, q: 'read', ok: false },
+    { day: '2026-12-21', cid: `${b}:A`, wid: b, g: 'again' },          // 예전 스스로 채점 기록
+    { day: T, cid: `${a}:mean`, wid: a, q: 'mean', kind: 'blank', ok: true },
+    { day: T, cid: `${b}:mean`, wid: b, q: 'mean', ok: true },
+    { day: T, cid: `${a}:see`, wid: a, q: 'see' },                     // 보기는 채점이 아님
+    { day: '2026-12-01', cid: `${a}:A`, wid: a, g: 'good' },
   ];
-  const s = learningStats({ cards, reviews, words, today: T, perDay: 15, itemsOf: () => ['kana', 'sound'] });
-  assert.equal(s.started, 2);           // 건너뛴 단어(known)는 빼고
-  assert.equal(s.learned, 1);           // 모든 카드 간격 7일 이상
+  const s = learningStats({ cards, reviews, words, today: T, perDay: 15 });
+  assert.equal(s.started, 2);
+  assert.equal(s.learned, 1);           // a만 뜻·읽기 4단계 이상 (듣기는 세지 않음)
   assert.equal(s.week, 4);
   assert.equal(s.acc7, 0.5);
-  assert.deepEqual(s.verdict, { good: 2, hard: 1, again: 2 }); // 30일 안
-  assert.deepEqual(s.items.sound, { shown: 5, knew: 3 });
-  assert.equal(s.forecast[0].n, 1);     // 밀린 b는 오늘
-  assert.equal(s.forecast[1].n, 1);     // a는 가장 이른 카드(B) 날짜
+  assert.deepEqual(s.tally, { ok: 3, miss: 2 });
+  assert.deepEqual(s.tests, { read: { shown: 1, ok: 0 }, blank: { shown: 1, ok: 1 }, mean: { shown: 1, ok: 1 } });
+  assert.equal(s.forecast[0].n, 2);     // a 듣기(오늘), b 뜻(밀림)
+  assert.equal(s.forecast[1].n, 2);
   assert.equal(s.weak[0].wid, b); assert.equal(s.weak[0].n, 2);
   assert.equal(s.perDayCount[T], 2);
   assert.equal(s.finish, S.addDays(T, Math.ceil((s.total - 2) / 15)));
+});
+
+test('문제 만들기: 보기 4개, 정답 하나, 같은 보기 없음, 헷갈리는 정답 빼기', async () => {
+  const Q = await import('../js/quiz.js');
+  const lines = JSON.parse(readFileSync(new URL('../data/stories.json', import.meta.url))).flatMap((e) => e.lines);
+  const kinds = {};
+  const live = words.filter((w) => w.ex);
+  const by = new Map(words.map((w) => [w.id, w]));
+  for (const w of live) for (const type of ['mean', 'read', 'listen']) for (const step of [0, 3]) {
+    if (type === 'read' && !(/[一-鿿々]/.test(w.w) && !w.uk)) continue;
+    const q = Q.makeQuestion({ id: `${w.id}:${type}`, wid: w.id, type, step, reps: step }, words, T, lines);
+    kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+    if (step < 2) assert.ok(['mean', 'read', 'listen'].includes(q.kind), `${w.id}: 새 단어 당일은 한글 뜻·읽기·듣기`);
+    const label = `${w.id} ${type}/${q.kind}`;
+    assert.equal(q.choices.length, 4, label);
+    assert.equal(q.choices.filter((c) => c.ok).length, 1, label);
+    assert.equal(new Set(q.choices.map((c) => c.text)).size, 4, label);
+    if (q.kind === 'read') {
+      const others = words.filter((y) => y.w === w.w).map((y) => K.hira(y.r));
+      assert.ok(q.choices.filter((c) => !c.ok).every((c) => !others.includes(c.text)), `${label}: 같은 한자의 다른 읽기`);
+    }
+    if (q.kind === 'blank') {
+      // 보기는 모두 정답과 같은 품사·같은 꼴 (ます형이면 ます형)
+      const ans = w.ex.tokens.find((t) => t.id === w.id), want = Q.shape(ans, w);
+      const tok = new Map(); // 같은 글자는 처음 나온 토큰 (보기 후보와 같은 규칙)
+      for (const t of lines.flatMap((l) => l.tokens)) if (t.id && !tok.has(t.jp) && !by.get(t.id).group) tok.set(t.jp, t);
+      for (const c of q.choices.filter((x) => !x.ok)) assert.equal(Q.shape(tok.get(c.text), by.get(tok.get(c.text).id)), want, `${label}: ${c.text}`);
+      assert.equal(q.choices.find((x) => x.ok).text, ans.jp);
+      assert.ok(!q.choices.some((c) => !c.ok && by.get(tok.get(c.text).id).w === w.w), `${label}: 같은 표기`);
+      const kan = w.w.match(/[一-鿿々]/g) || [];
+      assert.ok(!q.choices.some((c) => !c.ok && kan.some((k) => by.get(tok.get(c.text).id).w.includes(k))), `${label}: 한자를 나눠 가진 오답`);
+    }
+    if (q.kind === 'write') {
+      // 같은 소리에 같은 표기를 쓰는 다른 단어는 오답이 될 수 없다
+      assert.ok(q.choices.filter((c) => !c.ok).every((c) => !words.some((y) => y.w === c.text && y.r === w.r)), `${label}: 정답이 둘`);
+    }
+  }
+  for (const k of ['mean', 'blank', 'read', 'write', 'listen']) assert.ok(kinds[k] > 50, `${k} ${kinds[k]}`);
+  // 日本(にっぽん) 읽기 문제에 にほん은 오답으로 나오지 않는다. 後(ご) 뜻 문제에 같은 표기 後의 뜻은 없다
+  for (let reps = 0; reps < 20; reps++) {
+    const q = Q.makeQuestion({ id: 'n3-1686:read', wid: 'n3-1686', type: 'read', step: 1, reps }, words, T);
+    assert.ok(!q.choices.some((c) => c.text === 'にほん'));
+    const m = Q.makeQuestion({ id: 'n3-0872:mean', wid: 'n3-0872', type: 'mean', step: 1, reps }, words, T);
+    assert.ok(!m.choices.some((c) => !c.ok && [by.get('n3-1724').m].includes(c.text)));
+  }
+  assert.ok(Q.confusables('がっこう').includes('がこう'));
+  assert.ok(Q.confusables('かさ').includes('がさ'));
+  assert.ok(Q.confusables('きょう').includes('きよう'));
 });

@@ -1,7 +1,6 @@
-// 간격 반복 스케줄러 (SM-2 변형). DOM·DB를 모르는 순수 함수만 둔다.
-export const TOTAL_GUARD = 100; // 복습이 이보다 많이 밀리면 신규를 줄인다
+// 학습 일정: 단계 사다리 테스트. DOM·DB를 모르는 순수 함수만 둔다.
+export const TOTAL_GUARD = 150; // 복습 테스트가 이보다 많이 밀리면 신규를 줄인다
 const ROLLOVER = 4 * 3600e3;    // 새벽 4시까지는 전날 공부로 친다
-const MAX_IVL = 365;
 
 export function dayKey(t = Date.now()) {
   const d = new Date(t - ROLLOVER);
@@ -17,44 +16,57 @@ export function hash(s) {
   return h >>> 0;
 }
 
-export const newCard = (wid, type, today, due = today) =>
-  ({ id: `${wid}:${type}`, wid, type, start: today, due, last: null, ivl: 0, ease: 2.5, reps: 0, lapses: 0, relearn: false });
+// 테스트 카드: 단어마다 뜻(mean)·읽기(read, 한자가 있을 때)·듣기(listen) 카드가 하나씩 있다.
+// 맞히면 한 단계 오르고 다음 테스트까지 간격이 길어진다. 틀리면 1단계(오늘 공부 끝날 때 다시)로 돌아간다
+export const GAPS = [0, 0, 1, 3, 7, 14, 30, 60]; // 단계별 다음 테스트까지 날 수 (0단계 바로, 1단계 공부 끝날 때)
+export const MAX_STEP = GAPS.length - 1;
+export const LEARNED_STEP = 4;  // 뜻·읽기가 모두 이 단계(7일 간격) 이상이면 '익힌 단어'
+export const SLOW_MS = 10000;   // 이보다 오래 걸려 맞히면 단계를 올리지 않는다 (2단계 이상)
+export const TESTS = ['mean', 'read', 'listen'];
 
-// grade: again | hard | good | easy
-export function grade(card, g, today) {
-  const c = { ...card, last: today, reps: card.reps + 1 };
-  const fresh = card.ivl === 0;
-  if (g === 'again') {
-    if (!fresh && !card.relearn) {
-      c.lapses++;
-      c.ease = Math.max(1.3, c.ease - 0.2);
-      c.ivl = Math.max(1, Math.floor(c.ivl * 0.3));
-    }
-    c.relearn = true;
-    c.due = today;
-    delete c.known;
-    return c;
-  }
-  if (fresh) {
-    c.ivl = g === 'easy' ? 3 : 1;
-  } else if (card.relearn) {
-    c.ivl = g === 'hard' ? 1 : g === 'good' ? card.ivl : card.ivl + 1;
-  } else {
-    const late = Math.max(0, diffDays(today, card.due));
-    const hard = Math.max(card.ivl + 1, Math.round(card.ivl * 1.2));
-    const good = Math.max(hard + 1, Math.round((card.ivl + late / 2) * card.ease));
-    const easy = Math.max(good + 1, Math.round((card.ivl + late) * card.ease * 1.3));
-    c.ivl = { hard, good, easy }[g];
-  }
-  if (g === 'hard') c.ease = Math.max(1.3, c.ease - 0.15);
-  if (g === 'easy') c.ease = Math.min(3, c.ease + 0.15);
-  c.ivl = Math.min(MAX_IVL, c.ivl);
-  c.relearn = false;
-  c.due = addDays(today, c.ivl);
-  return c;
+const card = (wid, type, today, step, due) => ({ id: `${wid}:${type}`, wid, type, start: today, due, last: null, step, reps: 0, lapses: 0 });
+// 새 단어를 보고 나면 만드는 카드. 뜻·읽기는 오늘 바로 테스트하고, 듣기는 내일부터
+export function newTests(w, today, kanji) {
+  return [card(w.id, 'mean', today, 0, today), ...(kanji ? [card(w.id, 'read', today, 0, today)] : []), card(w.id, 'listen', today, 2, addDays(today, 1))];
 }
 
-export const secondType = (word) => (word.emoji ? 'B' : 'E');
+export function answer(c, ok, today, { ms } = {}) {
+  const n = { ...c, last: today, reps: c.reps + 1 };
+  if (!ok) {
+    if (c.step >= 2) n.lapses++;
+    n.step = 1;
+    n.due = today;
+    return n;
+  }
+  n.step = Math.min(MAX_STEP, ms > SLOW_MS && c.step >= 2 ? c.step : c.step + 1);
+  n.due = addDays(today, GAPS[n.step]);
+  return n;
+}
+
+// 오늘 풀 테스트: 예전 단어 복습(2단계 이상)을 먼저 섞어 내고, 오늘 배우다 남긴 것(0·1단계)은 뒤에
+export function dueTests(cards, today) {
+  const key = (c) => hash(c.id + today);
+  return cards.filter((c) => c.due <= today && TESTS.includes(c.type))
+    .sort((a, b) => (a.step < 2) - (b.step < 2) || key(a) - key(b));
+}
+
+// 예전 카드(A·B·E, SM-2)를 테스트 카드로 옮긴다. 복습 간격으로 시작 단계를 정한다
+export const stepOfIvl = (ivl) => (ivl < 1 ? 1 : ivl < 3 ? 2 : ivl < 7 ? 3 : ivl < 14 ? 4 : ivl < 30 ? 5 : ivl < 60 ? 6 : 7);
+export function fromOld(old, isKanji, today) {
+  const by = new Map();
+  for (const c of old) (by.get(c.wid) ?? by.set(c.wid, []).get(c.wid)).push(c);
+  const out = [];
+  for (const [wid, cs] of by) {
+    const a = cs.find((c) => c.type === 'A') || cs[0];
+    const step = a.known ? 6 : a.relearn ? 1 : stepOfIvl(a.ivl);
+    const due = a.due < today && step >= 2 ? today : a.due;
+    const base = { start: a.start, last: a.last, reps: a.reps, lapses: a.lapses };
+    out.push({ ...card(wid, 'mean', a.start, step, due), ...base });
+    if (isKanji(wid)) out.push({ ...card(wid, 'read', a.start, step, due), ...base });
+    out.push(card(wid, 'listen', a.start, 2, addDays(today, 1)));
+  }
+  return out;
+}
 
 const byRank = (a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || (a.id < b.id ? -1 : 1);
 
@@ -82,36 +94,19 @@ export function pickNew(words, startedIds, count) {
   return out;
 }
 
-// 오늘 복습할 카드. 같은 단어의 카드는 하루에 한 장만 낸다.
-export function dueCards(cards, today) {
-  const byWord = new Map();
-  for (const c of cards) (byWord.get(c.wid) ?? byWord.set(c.wid, []).get(c.wid)).push(c);
-  const out = [];
-  for (const sib of byWord.values()) {
-    const due = sib.filter((c) => c.due <= today && !sib.some((o) => o !== c && o.last === today));
-    if (!due.length) continue;
-    due.sort((a, b) => b.relearn - a.relearn || (a.due < b.due ? -1 : a.due > b.due ? 1 : a.reps - b.reps));
-    out.push(due[0]);
-  }
-  const key = (c) => hash(c.id + today);
-  return out.sort((a, b) => a.relearn - b.relearn || (a.due < b.due ? -1 : a.due > b.due ? 1 : key(a) - key(b)));
-}
-
-// known: 예전 버전의 건너뛰기 버튼으로 표시한 카드. 배운 것으로 세지 않는다
+// 오늘 새로 시작한 단어 수만큼 뺀다
 export function newQuota({ limit, throttled, cards, today }) {
-  const started = cards.filter((c) => c.type === 'A' && c.start === today && !c.known).length;
+  const started = new Set(cards.filter((c) => c.start === today).map((c) => c.wid)).size;
   return Math.max(0, (throttled ? Math.min(3, limit) : limit) - started);
 }
 
-// 그날 처음 배운 단어(배운 순서), 복습한 단어, '이미 외운 단어'로 건너뛴 단어를 나눈다
+// 그날 처음 배운 단어(배운 순서)와 복습한 단어를 나눈다
 export function dayWords(cards, reviews, day) {
-  const mine = new Map(cards.filter((c) => c.type === 'A' && c.start === day).map((c) => [c.wid, c]));
+  const mine = new Set(cards.filter((c) => c.start === day).map((c) => c.wid));
   const order = [...new Set(reviews.map((r) => r.wid))];
-  const all = [...new Set([...order.filter((id) => mine.has(id)), ...mine.keys()])];
   return {
-    fresh: all.filter((id) => !mine.get(id).known),
+    fresh: [...new Set([...order.filter((id) => mine.has(id)), ...mine])],
     reviewed: order.filter((id) => !mine.has(id)),
-    skipped: all.filter((id) => mine.get(id).known),
   };
 }
 

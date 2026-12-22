@@ -1,21 +1,22 @@
 // 학습 진척 계산. DOM·DB를 모르는 순수 함수 (테스트에서 그대로 부른다)
-import { addDays, diffDays } from './srs.js';
+import { addDays, diffDays, LEARNED_STEP, TESTS } from './srs.js';
 
-export const LEARNED_IVL = 7; // 복습 간격이 이만큼 넘으면 '익힌 단어'
-const GRADED = new Set(['again', 'hard', 'good', 'easy']);
+// 기록 한 줄이 맞음인지: 테스트 기록은 ok, 예전 스스로 채점 기록은 '모름'이 아니면 맞음. 보기·건너뜀은 채점이 아님
+const OLD = new Set(['again', 'hard', 'good', 'easy']);
+export const okOf = (r) => (typeof r.ok === 'boolean' ? r.ok : OLD.has(r.g) ? r.g !== 'again' : null);
 
-// cards·reviews: IndexedDB 그대로, words: 단어 배열, itemsOf(카드 id) → 그 카드에서 고를 수 있던 항목
-export function learningStats({ cards, reviews, words, today, perDay, itemsOf = () => [] }) {
+// cards·reviews: IndexedDB 그대로, words: 단어 배열
+export function learningStats({ cards, reviews, words, today, perDay }) {
   const byId = new Map(words.map((w) => [w.id, w]));
-  const live = cards.filter((c) => byId.has(c.wid) && !byId.get(c.wid).group);
+  const live = cards.filter((c) => byId.has(c.wid) && !byId.get(c.wid).group && TESTS.includes(c.type));
   const sib = new Map();
   for (const c of live) (sib.get(c.wid) ?? sib.set(c.wid, []).get(c.wid)).push(c);
 
-  const started = new Set(), learned = new Set();
+  // 익힌 단어: 뜻·읽기 카드가 모두 4단계(7일 간격) 이상. 듣기는 세지 않는다
+  const started = new Set(sib.keys()), learned = new Set();
   for (const [wid, cs] of sib) {
-    if (cs.every((c) => c.known)) continue; // 예전 '건너뜀' 표시는 배운 것으로 세지 않는다
-    started.add(wid);
-    if (cs.every((c) => c.ivl >= LEARNED_IVL && !c.relearn)) learned.add(wid);
+    const core = cs.filter((c) => c.type !== 'listen');
+    if (core.length && core.every((c) => c.step >= LEARNED_STEP)) learned.add(wid);
   }
 
   const level = {};
@@ -30,41 +31,39 @@ export function learningStats({ cards, reviews, words, today, perDay, itemsOf = 
   const total = Object.values(level).reduce((s, l) => s + l.total, 0);
   const ready = Object.values(level).reduce((s, l) => s + l.ready, 0);
 
-  const graded = reviews.filter((r) => GRADED.has(r.g));
+  const graded = reviews.filter((r) => okOf(r) !== null);
   const since = (n) => graded.filter((r) => diffDays(today, r.day) < n);
   const week = since(7);
-  const acc7 = week.length ? week.filter((r) => r.g !== 'again').length / week.length : null;
+  const acc7 = week.length ? week.filter(okOf).length / week.length : null;
 
-  // 최근 30일 채점 결과와 항목별로 아는 비율(한자·히라가나·발음 …)
+  // 최근 30일 맞음·틀림과 테스트 종류별 정답률
   const month = since(30);
-  const verdict = { good: 0, hard: 0, again: 0 };
-  const items = {};
+  const tally = { ok: 0, miss: 0 };
+  const tests = {};
   for (const r of month) {
-    verdict[r.g === 'easy' ? 'good' : r.g]++;
-    if (!r.knew) continue;
-    for (const k of itemsOf(r.cid)) {
-      const it = (items[k] ??= { shown: 0, knew: 0 });
-      it.shown++;
-      if (r.knew.includes(k)) it.knew++;
-    }
+    const ok = okOf(r);
+    tally[ok ? 'ok' : 'miss']++;
+    const k = r.kind || r.q; // 문제 종류 (문맥 빈칸·표기 등). 예전 기록은 카드 종류
+    if (!k) continue;
+    const t = (tests[k] ??= { shown: 0, ok: 0 });
+    t.shown++;
+    if (ok) t.ok++;
   }
 
-  // 공부한 날: 하루 채점 수 (달력)
+  // 공부한 날: 하루 문제 수 (달력)
   const perDayCount = {};
   for (const r of graded) perDayCount[r.day] = (perDayCount[r.day] || 0) + 1;
 
-  // 앞으로 7일 복습 예보: 단어마다 가장 이른 복습일 (밀린 것은 오늘)
+  // 앞으로 7일 테스트 예보 (밀린 것은 오늘)
   const forecast = Array.from({ length: 7 }, (_, i) => ({ day: addDays(today, i), n: 0 }));
-  for (const [wid, cs] of sib) {
-    if (!started.has(wid)) continue;
-    const due = cs.reduce((m, c) => (c.due < m ? c.due : m), cs[0].due);
-    const i = Math.max(0, diffDays(due, today));
+  for (const c of live) {
+    const i = Math.max(0, diffDays(c.due, today));
     if (i < 7) forecast[i].n++;
   }
 
-  // 자주 틀리는 단어: '모름'이 많은 순, 같으면 최근에 틀린 순
+  // 자주 틀리는 단어: 틀린 횟수가 많은 순, 같으면 최근에 틀린 순
   const miss = new Map();
-  for (const r of graded) if (r.g === 'again' && started.has(r.wid)) {
+  for (const r of graded) if (!okOf(r) && started.has(r.wid)) {
     const m = miss.get(r.wid) ?? { wid: r.wid, n: 0, last: '' };
     m.n++;
     if (r.day > m.last) m.last = r.day;
@@ -74,5 +73,5 @@ export function learningStats({ cards, reviews, words, today, perDay, itemsOf = 
 
   const left = total - started.size;
   const finish = perDay > 0 ? addDays(today, Math.ceil(left / perDay)) : null;
-  return { started: started.size, learned: learned.size, total, ready, level, acc7, week: week.length, verdict, items, perDayCount, forecast, weak, left, finish, startedIds: started };
+  return { started: started.size, learned: learned.size, total, ready, level, acc7, week: week.length, tally, tests, perDayCount, forecast, weak, left, finish, startedIds: started };
 }

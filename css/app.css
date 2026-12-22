@@ -172,3 +172,29 @@ dialog .face { padding: .5rem 0 1rem; }
 .rate small { font-weight: 400; opacity: .75; }
 .wnote { font-size: .9rem; color: var(--sub); background: var(--fill); padding: .45rem .8rem; border-radius: .6rem; max-width: 24rem; line-height: 1.5; margin: .25rem 0; }
 .sec .wnote { max-width: none; margin: 0; }
+/* 미나와 켄 이야기 */
+.story .intro { margin: -.25rem 0 1rem; font-size: .92rem; line-height: 1.6; }
+.eps { list-style: none; display: grid; gap: .5rem; padding: 0; }
+.eps a { display: flex; align-items: center; gap: .75rem; padding: .7rem 1rem; border-radius: .9rem; background: var(--card); color: inherit; text-decoration: none; }
+.eps a.now { box-shadow: inset 0 0 0 2px var(--blue); }
+.eps .no { font-weight: 700; min-width: 2.6rem; }
+.eps .t { flex: 1; display: grid; }
+.eps svg, .eps-nav svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: var(--sub); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.panels { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.panel { display: grid; grid-template-columns: 2.6rem 1fr auto; align-items: start; gap: .6rem; padding: .75rem .6rem .6rem .75rem; border-radius: .9rem; background: var(--card); justify-items: stretch; }
+.panel.on { box-shadow: inset 0 0 0 2px var(--blue); }
+.panel .pic { font-size: 1.8rem; line-height: 1; padding-top: .25rem; text-align: center; }
+.panel .body { display: grid; gap: .2rem; min-width: 0; }
+.panel .who { font-size: .8rem; font-weight: 700; color: var(--sub); }
+.panel.who-mina .who { color: #d9468b; }
+.panel.who-ken .who { color: var(--blue); }
+.panel.who-news { background: var(--fill); }
+.panel .line { font-size: 1.2rem; line-height: 1.85; }
+.panel .phrase { margin: 0 .2em 0 0; }
+.panel .orig { font-size: .9rem; }
+.panel .gloss { min-height: 0; }
+.panel .kr { font-size: .9rem; color: var(--sub); }
+.panel .say { align-self: center; }
+.eps-nav { display: flex; justify-content: space-between; margin: 1.25rem 0 2rem; }
+.eps-nav .step { display: inline-flex; align-items: center; gap: .3rem; color: inherit; text-decoration: none; }
+.ex .src { font-size: .8rem; }

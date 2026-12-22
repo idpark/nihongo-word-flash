@@ -30,20 +30,36 @@ def hira(s):
     return "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in s)
 
 
-def example(e):
-    """예문은 원문 그대로 주되, 읽기가 갈리는 단어만 가나로 적어 잘못 읽지 않게 한다."""
+def say(tokens):
+    """예문은 원문 그대로 주되, 읽기가 갈리는 단어와 단어장 밖의 한자말(이름 등)은 가나로 적어 잘못 읽지 않게 한다."""
     out = ""
-    for t in e["ex"]["tokens"]:
+    for t in tokens:
+        if t["jp"] == "AI":
+            out += "エーアイ"
+            continue
         base = by_id[t["id"]]["w"].replace("～", "") if t.get("id") else t["jp"]
-        out += t["kana"] if t.get("kana") and (len(readings[base]) > 1 or base in AMBIGUOUS) else t["jp"]
+        out += t["kana"] if t.get("kana") and (not t.get("id") or len(readings[base]) > 1 or base in AMBIGUOUS) else t["jp"]
     return out
+
+
+def example(e):
+    return say(e["ex"]["tokens"])
+
+
+# 이야기는 말하는 사람마다 목소리가 정해져 있다 (js/audio.js 의 CAST 와 같다)
+CAST = {"narr": "sayuri", "ミナ": "sayuri", "ケン": "shu", "news": "shu"}
+stories = json.loads((ROOT / "data/stories.json").read_text("utf8")) if (ROOT / "data/stories.json").exists() else []
+story_jobs = defaultdict(dict)
+for ep in stories:
+    for l in ep["lines"]:
+        story_jobs[CAST[l["who"]]][l["id"]] = say(l["tokens"])
 
 
 jobs = {}
 for e in words:
     if "m" in e:
         jobs[f"{e['id']}-w"] = e["r"].replace("～", "")
-    if "ex" in e:
+    if "ex" in e and "ref" not in e["ex"]:  # 이야기 문장인 예문은 이야기 음성을 쓴다
         jobs[f"{e['id']}-x"] = example(e)
 # 글자를 눌렀을 때의 소리
 for e in words:
@@ -57,9 +73,11 @@ todo = []
 for v, (label, vid) in VOICES.items():
     files = index.setdefault(v, {"files": {}})["files"]
     index[v]["label"] = label
-    for name in [n for n in files if n not in jobs]:
+    want = {**jobs, **story_jobs[v]}
+    for name in [n for n in files if n not in want]:
         del files[name]
-    for name, text in jobs.items():
+        (OUT / v / f"{name}.mp3").unlink(missing_ok=True)
+    for name, text in want.items():
         h = hashlib.sha256(f"{MODEL}|{vid}|{text}".encode()).hexdigest()[:8]
         if files.get(name) != h or not (OUT / v / f"{name}.mp3").exists():
             todo.append((v, vid, name, text, h))

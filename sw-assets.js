@@ -1,11 +1,12 @@
 self.ASSETS = {
- "version": "60dc5bbf4cd5",
+ "version": "644b9238cf76",
  "files": [
   "./",
   "index.html",
   "manifest.json",
   "css/app.css",
   "audio/index.json",
+  "data/stories.json",
   "data/n5.json",
   "data/n4.json",
   "data/n3.json",
@@ -27,6 +28,7 @@ self.ASSETS = {
   "js/views/flash.js",
   "js/views/home.js",
   "js/views/settings.js",
+  "js/views/story.js",
   "emoji/1f193.svg",
   "emoji/1f1ef-1f1f5.svg",
   "emoji/1f315.svg",

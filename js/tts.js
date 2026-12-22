@@ -2,7 +2,7 @@
 import { settings } from './state.js';
 import { morae, pitch, hira, speechText } from './kana.js';
 import { toast } from './ui.js';
-import { voiceFor, urlOf, moraFile, playFile, stopFile } from './audio.js';
+import { voiceFor, lineVoice, urlOf, moraFile, playFile, stopFile, ended } from './audio.js';
 
 let warned = false, ctx, job = 0, timers = [], tones = [], current;
 const synth = window.speechSynthesis;
@@ -47,7 +47,15 @@ export function speak(text, { quiet = false } = {}) {
 }
 // 今日(きょう/こんにち)처럼 읽기가 갈리는 표기가 있어 단어는 가나로 읽힌다
 export const speakWord = (w, o) => play(urlOf(voiceFor(w.id), `${w.id}-w`), w.r, o);
-export const speakExample = (w) => play(urlOf(voiceFor(w.id), `${w.id}-x`), speechText(w.ex.tokens));
+export const speakExample = (w) => (w.ex.ref ? speakLine({ ...w.ex, id: w.ex.ref })
+  : play(urlOf(voiceFor(w.id), `${w.id}-x`), speechText(w.ex.tokens)));
+// 이야기 한 줄. 끝날 때까지 기다리는 Promise 를 돌려준다 (기기 음성은 기다리지 않는다)
+export async function speakLine(l) {
+  const url = urlOf(lineVoice(l.who), l.id);
+  await play(url, speechText(l.tokens));
+  if (url) await ended();
+}
+export const playing = () => job;
 export const speakMora = (k, w) => play(urlOf(voiceFor(w.id), moraFile(hira(k))), k);
 
 async function play(url, text, o) {

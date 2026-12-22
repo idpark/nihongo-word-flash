@@ -21,17 +21,22 @@ words = {e["id"]: e for l in (5, 4, 3) for e in json.loads((DATA / f"n{l}.json")
 tok = Dictionary().create()
 issues, emoji = [], defaultdict(list)
 done = [e for e in words.values() if "ex" in e]
-for e in done:
+stories = json.loads((DATA / "stories.json").read_text("utf8")) if (DATA / "stories.json").exists() else []
+# 이야기 문장은 이야기 쪽에서 한 번만 검사한다 (카드 예문으로 쓰여도)
+lines = [(l["id"], {"id": l["id"], "w": l["who"], "ex": l}) for ep in stories for l in ep["lines"]]
+for key, e in [(e["id"], e) for e in done if "ref" not in e["ex"]] + lines:
+    story = key.startswith("s")
     T = e["ex"]["tokens"]
     text = "".join(t["jp"] for t in T)
     ms = list(tok.tokenize(text, SplitMode.C))
 
     def flag(kind, msg):
-        if kind not in OK.get(e["id"], []):
+        if kind not in OK.get(key, []):
             issues.append(f"{e['id']} {e['w']} [{kind}] {text}  {msg}")
 
     mine = hira("".join(t.get("kana", t["jp"]) for t in T))
     theirs = hira("".join(m.reading_form() if re.search(r"[一-鿿々]", m.surface()) else m.surface() for m in ms))
+    theirs = theirs.replace("えーあい", "AI")
     if mine != theirs:
         flag("읽기", f"작성 {mine} / 분석 {theirs}")
     pos = 0
@@ -50,9 +55,13 @@ for e in done:
                 nf = m.dictionary_form()
                 if not (nf[:1] == base[:1] and nf[-1:] == base[-1:]):
                     flag("기본형", f"{t['jp']}: 작성 {base} / 분석 {nf}")
-        elif m is not None and m.part_of_speech()[0] == "動詞" and t["jp"] not in PLAIN_OK:
+        elif not story and m is not None and m.part_of_speech()[0] == "動詞" and t["jp"] not in PLAIN_OK:
             flag("문법", f"보통체 동사 {t['jp']}")
         pos += len(t["jp"])
+    if story:  # 이야기는 대화라 보통체·〜ている도 쓴다. 너무 긴 문장만 잡는다
+        if len(text) > 30:
+            flag("길이", f"{len(text)}자")
+        continue
     if re.search(r"ている|ています|ていま|たり(?!ま)|ながら|ので|けど|たい(です)?。|ましょう", text):
         flag("문법", "〜ます 수준을 넘는 표현")
     phrases = sum(t.get("pos") not in ("particle", "copula") and t["jp"] not in "、。" for t in T)

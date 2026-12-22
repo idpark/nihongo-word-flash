@@ -68,9 +68,9 @@ test('로마자', () => {
 });
 test('음성에 넘기는 예문에는 한자가 없고 조사 は는 わ', () => {
   const ex = (id) => K.speechText(words.find((w) => w.id === id).ex.tokens);
-  assert.equal(ex('n3-2133'), 'これわ よい くすりです。');
-  assert.equal(ex('n4-0082'), 'りょこうにわ おかねが ひつようです。');
-  assert.equal(ex('n3-0955'), 'せんせい、こんにちは。');
+  assert.equal(ex('n3-1081'), 'かんこくから きた ミナと いう ものです。');
+  assert.equal(ex('n4-0082'), 'あの みせに はいりましょう。はりと いとが ひつようです。');
+  assert.equal(ex('n3-0955'), 'こんにちは、ケン さん。');
   for (const w of words) {
     if (w.ex) assert.doesNotMatch(K.speechText(w.ex.tokens), /[一-鿿々]/, w.id);
     assert.doesNotMatch(w.r, /[一-鿿々]/, w.id);
@@ -107,4 +107,21 @@ test('백업 검사: 정상은 통과, 망가진 파일은 거부', () => {
   const is = (id) => words.some((w) => w.id === id);
   assert.ok(checkBackup(ok, is));
   for (const bad of [null, {}, { ...ok, app: 'x' }, { ...ok, data: { ...ok.data, cards: [{ wid: 'zz' }] } }, { ...ok, data: { ...ok.data, reviews: null } }]) assert.throws(() => checkBackup(bad, is));
+});
+
+test('미나와 켄 이야기: 한 화에 그 화의 15단어가 모두 나오고, 카드 예문은 그 화 문장이다', () => {
+  const stories = JSON.parse(readFileSync(new URL('../data/stories.json', import.meta.url)));
+  const order = JSON.parse(readFileSync(new URL('../data/order.json', import.meta.url)));
+  const by = new Map(words.map((w) => [w.id, w]));
+  stories.forEach((ep, i) => {
+    assert.deepEqual(ep.words, order.slice(i * 15, i * 15 + 15));
+    const ids = new Set(ep.lines.flatMap((l) => l.tokens.map((t) => t.id)));
+    for (const id of ep.words) {
+      assert.ok(ids.has(id), `${ep.no}화에 ${id} 없음`);
+      const ex = by.get(id).ex;
+      assert.equal(ex.ref?.slice(0, 3), `s${String(ep.no).padStart(2, '0')}`, id);
+      assert.ok(ep.lines.find((l) => l.id === ex.ref).tokens.some((t) => t.id === id), id);
+    }
+    for (const t of ep.lines.flatMap((l) => l.tokens)) if (t.id) assert.ok(by.get(t.id).m, `${ep.no}화 ${t.jp} 뜻 없음`);
+  });
 });

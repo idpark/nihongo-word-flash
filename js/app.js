@@ -1,5 +1,5 @@
 // 초기화, 화면 이동, 카드 안의 공통 동작
-import { loadWords, words, esc } from './data.js';
+import { loadWords, words, esc, lines } from './data.js';
 import { loadSettings, settings, setSetting } from './state.js';
 import { getUser, putUser } from './db.js';
 import { toast, openWord, closeSheet, moraRomaji, wordHTML } from './ui.js';
@@ -8,10 +8,11 @@ import { loadIndex } from './audio.js';
 import * as home from './views/home.js';
 import * as flash from './views/flash.js';
 import * as days from './views/days.js';
+import * as story from './views/story.js';
 import * as settingsView from './views/settings.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
-const VIEWS = { '': home, flash, days, settings: settingsView };
+const VIEWS = { '': home, flash, days, story, settings: settingsView };
 let view, seq = 0;
 
 async function route() {
@@ -51,7 +52,7 @@ const ACT = {
     el.textContent = hide ? el.dataset.label : el.dataset.text;
   },
   token(el) {
-    const t = words.get(el.dataset.w).ex.tokens[el.dataset.i], ex = el.closest('.ex');
+    const t = (el.dataset.s ? lines.get(el.dataset.s) : words.get(el.dataset.w).ex).tokens[el.dataset.i], ex = el.closest('.ex');
     ex.querySelectorAll('.tk').forEach((b) => b.setAttribute('aria-pressed', b === el));
     const read = t.kana ? `${t.jp} (${t.kana})` : t.jp;
     ex.querySelector('[data-gloss]').innerHTML = `<b lang="ja">${esc(read)}</b> ${esc(t.m)}${t.base ? ` <span class="sub">← <span lang="ja">${esc(t.base)}</span> + ${esc(t.form || '')}</span>` : ''}`;

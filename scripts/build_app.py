@@ -27,7 +27,7 @@ have = {p.name for p in (ROOT / "emoji").glob("*.svg")}
 with ThreadPoolExecutor(8) as pool:
     list(pool.map(fetch, sorted(need - have)))
 
-files = ["index.html", "manifest.json", "css/app.css", "audio/index.json", *(f"data/n{l}.json" for l in (5, 4, 3))]
+files = ["index.html", "manifest.json", "css/app.css", "audio/index.json", "data/stories.json", *(f"data/n{l}.json" for l in (5, 4, 3))]
 files += sorted(str(p.relative_to(ROOT)) for p in [*ROOT.glob("js/**/*.js"), *ROOT.glob("icons/*")])
 files += sorted("emoji/" + n for n in need)
 h = hashlib.sha256((ROOT / "sw.js").read_bytes())

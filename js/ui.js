@@ -1,6 +1,6 @@
 // 공용 화면 조각: 단어, 악센트, 예문, 자세히, 아래에서 올라오는 창
 import { settings } from './state.js';
-import { words, esc, faces, emojiSrc, sameKanji, sameScene, POS } from './data.js';
+import { words, esc, faces, emojiSrc, sameKanji, sameScene, POS, lines, epOf } from './data.js';
 import { hira, morae, moraRomaji, romaji, accentText, accentType, pitch } from './kana.js';
 
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -63,26 +63,32 @@ export function accentHTML(w) {
     ${beats}<button class="quiet" data-act="beats">♩ 박자 듣기</button></div>`;
 }
 
-const PUNCT = /^[、。]$/;
+const PUNCT = /^[、。？！]$/;
 const attach = (t) => PUNCT.test(t.jp) || t.pos === 'particle' || t.pos === 'copula';
-// blank: 이 단어 자리를 비운 문제용 예문
-export function exampleHTML(w, { blank = false, kr = 'hide' } = {}) {
-  const kanaMode = settings.script === 'kana', T = w.ex.tokens;
-  const isMe = (t) => t.id === w.id;
+// 토큰 줄. src 는 누른 토큰을 찾을 곳(data-w="단어" 또는 data-s="이야기 문장"), isMe 는 굵게 보일 토큰
+export function tokensHTML(T, { src, isMe = () => false, blank = false }) {
+  const kanaMode = settings.script === 'kana';
   const cell = (t, i, body) => {
     if (blank && isMe(t)) return '<span class="gap" role="img" aria-label="빈칸"></span>';
     if (PUNCT.test(t.jp)) return esc(t.jp);
-    return `<button class="tk${isMe(t) ? ' me' : ''}" data-act="token" data-w="${w.id}" data-i="${i}" aria-pressed="false">${body}</button>`;
+    return `<button class="tk${isMe(t) ? ' me' : ''}" data-act="token" ${src} data-i="${i}" aria-pressed="false">${body}</button>`;
   };
   const ruby = (t) => (t.ruby ? t.ruby.map((p) => (Array.isArray(p) ? `<ruby>${esc(p[0])}<rt>${esc(p[1])}</rt></ruby>` : esc(p))).join('') : esc(t.jp));
   const phrases = [];
   T.forEach((t, i) => {
-    const html = cell(t, i, kanaMode ? esc(hira(t.kana || t.jp)) : ruby(t));
+    const html = cell(t, i, kanaMode ? esc(t.kana ? hira(t.kana) : t.jp) : ruby(t));
     if (attach(t) && phrases.length) phrases[phrases.length - 1] += html; else phrases.push(html);
   });
   const orig = T.map((t) => (blank && isMe(t) ? '＿＿' : esc(t.jp))).join('');
-  return `<div class="ex"><div class="line" lang="ja">${phrases.map((p) => `<span class="phrase">${p}</span>`).join('')}</div>
-    ${kanaMode ? `<div class="orig" lang="ja">${orig}</div>` : ''}
+  return `<div class="line" lang="ja">${phrases.map((p) => `<span class="phrase">${p}</span>`).join('')}</div>
+    ${kanaMode ? `<div class="orig" lang="ja">${orig}</div>` : ''}`;
+}
+export const WHO = { narr: '해설', ミナ: '미나', ケン: '켄', news: '뉴스' };
+// blank: 이 단어 자리를 비운 문제용 예문
+export function exampleHTML(w, { blank = false, kr = 'hide' } = {}) {
+  const ref = w.ex.ref && lines.get(w.ex.ref);
+  return `<div class="ex">${ref ? `<div class="src sub">📖 미나와 켄 ${ref.ep}화 · ${WHO[ref.who]}</div>` : ''}
+    ${tokensHTML(w.ex.tokens, { src: `data-w="${w.id}"`, isMe: (t) => t.id === w.id, blank })}
     <div class="gloss" data-gloss aria-live="polite"></div>
     ${sheeted(w.ex.kr, blank ? '예문 뜻 힌트' : '예문 뜻 보기', kr === 'show')}</div>`;
 }
@@ -103,6 +109,7 @@ export function detailHTML(w, memo, { example = true, open = false } = {}) {
   const links = chips('예문에서', l.inExample || []) + chips('이 단어가 나오는 예문', l.usedIn || []) + chips('같은 한자', sameKanji(w)) + chips('같은 장면', sameScene(w));
   return `${w.note ? `<div class="sec"><h2>알아 둘 점</h2>${noteHTML(w)}</div>` : ''}<div class="sec"><h2>한국어 뜻</h2>${w.m ? `<span class="pos">${POS[w.pos] || ''}</span>${open ? `<b class="mean">${esc(w.m)}</b>` : sheeted(w.m, '눌러서 뜻 보기')}` : `<span class="sub">한국어 뜻은 준비 중입니다. (영어: ${esc(w.en)})</span>`}</div>
     ${example && w.ex ? `<div class="sec"><h2>예문</h2>${exampleHTML(w)}${sayEx(w)}</div>` : ''}
+    ${epOf.has(w.id) ? `<div class="sec"><a class="daylink" href="#/story/${epOf.get(w.id)}" style="margin:0"><span>📖 미나와 켄 ${epOf.get(w.id)}화에서 읽기</span>${ICON.next}</a></div>` : ''}
     ${links ? `<div class="sec"><h2>연결된 단어</h2>${links}</div>` : ''}
     ${memo === null ? '' : `<div class="sec"><h2><label for="memo-${w.id}">나만의 연상</label></h2><textarea id="memo-${w.id}" data-memo="${w.id}" maxlength="500" placeholder="예: 비 오는 날 빨간 우산을 샀다">${esc(memo)}</textarea></div>`}`;
 }

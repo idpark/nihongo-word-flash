@@ -18,6 +18,13 @@ export function voiceFor(wid) {
   return pickVoice(wid, ids);
 }
 
+// 이야기는 말하는 사람마다 목소리가 정해져 있다 (scripts/build_audio.py 의 CAST 와 같다)
+const CAST = { narr: 'sayuri', ミナ: 'sayuri', ケン: 'shu', news: 'shu' };
+export function lineVoice(who) {
+  if (settings.voice === 'device' || !index[CAST[who]]) return null;
+  return CAST[who];
+}
+
 export function urlOf(voice, name) {
   const h = index[voice]?.files[name];
   return h ? `audio/${voice}/${name}.mp3?${h}` : null;
@@ -32,6 +39,13 @@ const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQ
 addEventListener('pointerup', () => { if (el.paused && !el.src) { el.src = SILENT; el.play().catch(() => {}); } }, { once: true, capture: true });
 
 export const stopFile = () => el.pause();
+// 지금 나는 소리가 끝나거나 멈출 때까지 기다린다 (이야기 이어 듣기)
+export const ended = () => new Promise((ok) => {
+  if (el.paused) return ok();
+  const f = () => { el.removeEventListener('ended', f); el.removeEventListener('pause', f); ok(); };
+  el.addEventListener('ended', f);
+  el.addEventListener('pause', f);
+});
 // alive(): 내려받는 사이 다른 소리가 시작됐으면 틀지 않는다. 못 틀면 false
 export async function playFile(url, alive) {
   const r = await fetch(url);
@@ -51,8 +65,9 @@ let run = 0;
 export async function prefetch(list) {
   const my = ++run;
   if (navigator.connection?.saveData) return;
-  const names = (w) => [`${w.id}-w`, `${w.id}-x`, ...morae(hira(w.r), w.pos).map((m) => moraFile(m.k ?? m))];
+  const names = (w) => [`${w.id}-w`, ...(w.ex?.ref ? [] : [`${w.id}-x`]), ...morae(hira(w.r), w.pos).map((m) => moraFile(m.k ?? m))];
   const urls = new Set(list.flatMap((w) => names(w).map((n) => urlOf(voiceFor(w.id), n))));
+  for (const w of list) if (w.ex?.ref) urls.add(urlOf(lineVoice(w.ex.who), w.ex.ref));
   // 예문에서 눌러 볼 단어의 발음
   for (const id of list.flatMap((w) => w.links?.inExample || [])) urls.add(urlOf(voiceFor(id), `${id}-w`));
   const todo = [...urls].filter(Boolean), tries = new Map();

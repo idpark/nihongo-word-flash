@@ -11,7 +11,21 @@ export async function loadWords() {
     return r.json();
   }));
   for (const w of lists.flat()) { words.set(w.id, w); if (!w.group) total[w.level]++; }
+  // 미나와 켄 이야기. 없어도 단어장은 동작한다
+  try {
+    const r = await fetch('data/stories.json');
+    if (r.ok) stories.push(...await r.json());
+  } catch { /* 이야기 없이 */ }
+  for (const ep of stories) {
+    for (const l of ep.lines) lines.set(l.id, { ...l, ep: ep.no });
+    for (const id of ep.words) epOf.set(id, ep.no);
+  }
 }
+
+// 미나와 켄 이야기: 화 목록, 문장 id → 문장, 단어 id → 그 단어를 배우는 화
+export const stories = [];
+export const lines = new Map();
+export const epOf = new Map();
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const POS = { n: '명사', v: '동사', 'adj-i': 'い형용사', 'adj-na': 'な형용사', adv: '부사', pron: '대명사', int: '감탄사', adn: '연체사', suf: '접미사' };

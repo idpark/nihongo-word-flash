@@ -1,4 +1,4 @@
-import { words, esc, faces } from '../data.js';
+import { words, esc, faces, epOf, stories } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, reviewsOn, saveReview, undoReview, getUser, putUser } from '../db.js';
 import { dayKey, addDays, diffDays, grade, newCard, secondType, dueCards } from '../srs.js';
@@ -241,6 +241,7 @@ async function finish() {
     <div class="done"><section class="card"><h1>${log.length ? '오늘 카드를 모두 마쳤습니다' : '오늘 할 카드가 없습니다'}</h1>
       ${log.length ? `<div class="tally num">${Object.keys(LABEL).map((g) => `<div><b>${n(g)}</b><span class="sub">${LABEL[g]}</span></div>`).join('')}</div>` : ''}
       <p>${tomorrow ? `내일 복습할 카드는 <b class="num">${tomorrow}장</b>입니다.` : '내일은 복습할 카드가 없습니다.'}${known ? ` 건너뛴 단어 ${known}개는 두 달 뒤부터 확인합니다.` : ''}</p>
+      ${(() => { const no = Math.max(0, ...ids.map((id) => epOf.get(id) || 0)); return no && stories[no - 1] ? `<p style="margin-top:1.25rem"><a class="daylink" href="#/story/${no}" style="margin:0"><span>📖 오늘의 이야기: ${no}화 <span lang="ja">${esc(stories[no - 1].title)}</span></span>${ICON.next}</a></p>` : ''; })()}
       <p style="margin-top:1.25rem"><a class="primary" href="#/" style="text-align:center;text-decoration:none;line-height:2rem">홈으로</a></p></section>
       ${ids.length ? `<div class="sec"><h2>오늘 본 단어</h2><div class="chips">${ids.map((id) => `<button class="chip" lang="ja" style="background:var(--card)" data-act="open" data-id="${id}">${esc(faces(words.get(id), settings.script).big)}</button>`).join('')}</div></div>` : ''}</div>`;
 }

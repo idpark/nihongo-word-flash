@@ -1,9 +1,12 @@
-import { words, total } from '../data.js';
+import { words, total, stories, epOf, esc } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, studyDays, getMeta } from '../db.js';
 import { dayKey, streak } from '../srs.js';
 import { ICON } from '../ui.js';
 import { plan } from '../plan.js';
+
+// 지금 배우는 화: 시작한 단어 가운데 가장 뒤 화 (아직 하나도 안 했으면 1화)
+const storyNo = (cards) => Math.max(1, ...cards.map((c) => epOf.get(c.wid) || 0));
 
 export async function enter(app, alive) {
   const today = dayKey();
@@ -29,6 +32,7 @@ export async function enter(app, alive) {
         ${p.throttled ? '<p class="sub" style="margin-top:.9rem">복습이 100장 넘게 밀려 오늘은 새 단어를 3개로 줄였습니다.</p>' : ''}`
       : `<p style="font-size:1.4rem;font-weight:700">오늘 카드를 모두 마쳤습니다</p><p class="sub" style="margin-top:.5rem">${out || '내일 복습할 카드가 준비됩니다.'}</p>`}
     </section>
+    ${stories.length ? (() => { const no = storyNo(cards); const s = stories[no - 1]; return `<a class="daylink" href="#/story${no ? `/${no}` : ''}"><span>📖 미나와 켄 이야기</span><span class="sub num">${no}화 <span lang="ja">${esc(s.title)}</span></span>${ICON.next}</a>`; })() : ''}
     <a class="daylink" href="#/days"><span>날짜별 보기</span><span class="sub num">${days.length ? `공부한 날 ${days.length}일` : '오늘 단어 보기'}</span>${ICON.next}</a>
     <ul class="levels" aria-label="레벨별로 시작한 단어">${[5, 4, 3].map((l) => `<li><b>N${l}</b><span class="track"><i style="width:${(started[l] / total[l]) * 100}%"></i></span><span class="sub num">${started[l]} / ${total[l].toLocaleString()}</span></li>`).join('')}</ul>
     <p class="foot sub">${settings.script === 'kana' ? '히라가나 중심' : '한자 중심'}으로 보는 중${stale ? ' · <a href="#/settings" style="color:inherit">백업한 지 오래되었습니다</a>' : ''}</p>`;

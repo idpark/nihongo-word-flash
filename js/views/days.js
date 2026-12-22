@@ -1,6 +1,6 @@
 // 날짜별 보기: 공부한 날 목록(#/days) → 그날 단어(#/days/날짜) → 채점 없는 다시 보기(#/days/날짜/cards)
 // 보기만으로는 카드도 채점 기록도 바뀌지 않는다. '다시 배우기'만 건너뛴 단어를 새 단어로 되돌린다
-import { words, esc, faces } from '../data.js';
+import { words, esc, faces, epOf, stories } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, reviewsOn, studyDays, getUser, unskip } from '../db.js';
 import { dayKey, dayWords } from '../srs.js';
@@ -64,6 +64,7 @@ function showDay(no, w, undoable, left) {
       <button class="quiet" data-do="mean" aria-pressed="${hideMean}">뜻 가리기</button></div>
     ${left.length ? `<a class="primary go" href="#/flash">${w.fresh.length ? '이어서 배우기' : '오늘의 플래시카드 시작'}</a>` : ''}
     ${list.length ? `<a class="${left.length ? 'quiet' : 'primary'} go" href="#/days/${day}/cards">카드로 다시 보기</a><p class="sub note">채점하지 않으므로 복습 일정은 바뀌지 않습니다.</p>` : ''}
+    ${[...new Set([...w.fresh, ...left].map((id) => epOf.get(id)).filter(Boolean))].sort((a, b) => a - b).map((no) => `<a class="daylink" href="#/story/${no}"><span>📖 미나와 켄 ${no}화 <span lang="ja">${esc(stories[no - 1].title)}</span></span>${ICON.next}</a>`).join('')}
     ${rows('새로 배운 단어', w.fresh)}${rows('아직 안 한 단어', left)}${rows('복습한 단어', w.reviewed)}${rows('이미 외운 단어로 건너뜀', w.skipped)}
     ${undoable.length > 1 ? '<button class="quiet all" data-unskip="*">건너뛴 단어 모두 다시 배우기</button>' : ''}`;
   app.onclick = (e) => {

@@ -47,11 +47,11 @@ function showList(started) {
 
 function showEp(started) {
   const mine = new Set(ep.words), prev = ep.no > 1, next = ep.no < stories.length;
-  const n = learned(ep, started);
+  const n = learned(ep, started), grams = (ep.grammar || []).map((g, i) => ({ ...g, i }));
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/story" aria-label="이야기 목록으로" style="color:inherit">${ICON.back}</a>
       <h1><span class="num">${ep.no}화</span> <span lang="ja">${esc(ep.title)}</span></h1></div>
-    <p class="sub intro">${esc(ep.kr)} · 굵은 글씨가 이 화의 단어입니다${n < ep.words.length ? ` (배운 단어 ${n}/15)` : ''}. 글자를 누르면 뜻이 나옵니다.</p>
+    <p class="sub intro">${esc(ep.kr)} · 굵은 글씨가 이 화의 단어입니다${n < ep.words.length ? ` (배운 단어 ${n}/15)` : ''}. 글자를 누르면 뜻이 나오고, 📌는 아래 '오늘의 문형'으로 갑니다.</p>
     <div class="tools" style="justify-content:flex-start;margin:0 0 1rem">
       <button class="quiet" data-do="all">▶ 처음부터 듣기</button>
       <button class="quiet" data-do="kr" aria-pressed="${settings.storyKr}">번역 보기</button>
@@ -64,9 +64,14 @@ function showEp(started) {
           ${tokensHTML(l.tokens, { src: `data-s="${l.id}"`, isMe: (t) => mine.has(t.id) })}
           <div class="gloss" data-gloss aria-live="polite"></div>
           <p class="kr" ${settings.storyKr ? '' : 'hidden'}>${esc(l.kr)}</p>
+          ${grams.filter((g) => g.at.some((a) => a.line === l.id)).map((g) => `<button class="gram-tag" data-gram="${g.i}">📌 <span lang="ja">${esc(g.p)}</span></button>`).join('')}
         </div>
         <button class="icon say" data-say="${l.id}" aria-label="이 문장 듣기">🔊</button>
       </li>`).join('')}</ol>
+    ${grams.length ? `<div class="sec grams"><h2>오늘의 문형</h2>${grams.map((g) => `
+      <div class="gram" id="g-${g.i}"><p><b lang="ja">${esc(g.p)}</b> ${esc(g.m)}</p><p class="sub">${esc(g.note)}</p>
+        ${g.at.map((a) => { const t = lines.get(a.line).tokens.map((x) => x.jp).join(''), k = t.indexOf(a.text);
+    return `<button class="gram-ex" data-goto="${a.line}" lang="ja">${esc(t.slice(0, k))}<mark>${esc(a.text)}</mark>${esc(t.slice(k + a.text.length))}</button>`; }).join('')}</div>`).join('')}</div>` : ''}
     <div class="sec"><h2>이 화의 단어</h2><div class="chips">${ep.words.map((id) => words.get(id)).map((w) => `<button class="chip" lang="ja" data-act="open" data-id="${w.id}">${esc(faces(w, settings.script).big)}</button>`).join('')}</div></div>
     <div class="nav eps-nav">
       ${prev ? `<a class="step" href="#/story/${ep.no - 1}">${ICON.back}${ep.no - 1}화</a>` : '<span></span>'}
@@ -107,7 +112,20 @@ async function readAll() {
   if (my === seq) { reading = false; mark(null); }
 }
 
+// 문형 ↔ 이야기 속 문장을 오간다
+function go(el) {
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.remove('flash-on');
+  void el.offsetWidth;
+  el.classList.add('flash-on');
+}
+
 async function onClick(e) {
+  const gt = e.target.closest('[data-gram]');
+  if (gt) return go(app.querySelector(`#g-${gt.dataset.gram}`));
+  const gx = e.target.closest('[data-goto]');
+  if (gx) { mark(gx.dataset.goto); return go(app.querySelector(`[data-line="${gx.dataset.goto}"]`)); }
   const s = e.target.closest('[data-say]');
   if (s) return say(s.dataset.say);
   const d = e.target.closest('[data-do]');

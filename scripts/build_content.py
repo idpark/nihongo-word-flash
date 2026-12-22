@@ -166,8 +166,23 @@ def main():
                     errors.append(f"{where}: 화 머리 형식·번호 {line}")
                     ep = None
                     continue
-                ep = {"no": int(cols[0]), "title": cols[1], "kr": cols[2], "lines": []}
+                ep = {"no": int(cols[0]), "title": cols[1], "kr": cols[2], "lines": [], "grammar": []}
                 stories.append(ep)
+                continue
+            if line.startswith("+ ") and ep is not None:  # 오늘의 문형
+                cols = [c.strip() for c in line[2:].split(" | ")]
+                if len(cols) != 4 or not all(cols):
+                    errors.append(f"{where}: 문형 형식 {line}")
+                    continue
+                at = []
+                for spot in cols[3].split():
+                    n, _, text = spot.partition(":")
+                    l = ep["lines"][int(n) - 1] if n.isdigit() and 0 < int(n) <= len(ep["lines"]) else None
+                    if not l or not text or text not in "".join(t["jp"] for t in l["tokens"]):
+                        errors.append(f"{where}: 문형 위치 {spot} (그 줄에 글자가 그대로 있어야 함)")
+                        continue
+                    at.append({"line": l["id"], "text": text})
+                ep["grammar"].append({"p": cols[0], "m": cols[1], "note": cols[2], "at": at})
                 continue
             cols = [c.strip() for c in line[2:].split(" | ")]
             if not line.startswith("- ") or ep is None or len(cols) != 4 or cols[1] not in WHO or not all(cols):

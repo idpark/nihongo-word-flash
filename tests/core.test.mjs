@@ -109,7 +109,7 @@ test('백업 검사: 정상은 통과, 망가진 파일은 거부', () => {
   for (const bad of [null, {}, { ...ok, app: 'x' }, { ...ok, data: { ...ok.data, cards: [{ wid: 'zz' }] } }, { ...ok, data: { ...ok.data, reviews: null } }]) assert.throws(() => checkBackup(bad, is));
 });
 
-test('미나와 켄 이야기: 한 화에 그 화의 15단어가 모두 나오고, 카드 예문은 그 화 문장이다', () => {
+test('미나와 켄 이야기: 한 화에 그 화의 15단어가 모두 나오고, 카드 예문은 그 화 문장이며, 문형이 2개 이상이다', () => {
   const stories = JSON.parse(readFileSync(new URL('../data/stories.json', import.meta.url)));
   const order = JSON.parse(readFileSync(new URL('../data/order.json', import.meta.url)));
   const by = new Map(words.map((w) => [w.id, w]));
@@ -123,5 +123,9 @@ test('미나와 켄 이야기: 한 화에 그 화의 15단어가 모두 나오�
       assert.ok(ep.lines.find((l) => l.id === ex.ref).tokens.some((t) => t.id === id), id);
     }
     for (const t of ep.lines.flatMap((l) => l.tokens)) if (t.id) assert.ok(by.get(t.id).m, `${ep.no}화 ${t.jp} 뜻 없음`);
+    assert.ok(ep.grammar.length >= 2, `${ep.no}화 문형`);
+    for (const g of ep.grammar) for (const at of g.at) {
+      assert.ok(ep.lines.find((l) => l.id === at.line).tokens.map((t) => t.jp).join('').includes(at.text), `${ep.no}화 ${g.p}`);
+    }
   });
 });

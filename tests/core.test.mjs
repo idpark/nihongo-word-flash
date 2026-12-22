@@ -33,14 +33,16 @@ test('틀리면 간격이 줄고, 같은 날 두 번 틀려도 한 번만 벌점
   assert.equal(a.ivl, 6); assert.equal(b.ivl, 6); assert.equal(b.lapses, 1); assert.equal(a.due, T);
   assert.equal(S.grade(b, 'good', T).due, S.addDays(T, 6));
 });
-test('첫 10일 신규: 하루 15개, 레벨 비율 유지, 중복 없음', () => {
-  const started = new Set(), lv = { 5: 0, 4: 0, 3: 0 };
+test('완성된 날까지 신규: 하루 15개, 레벨 비율 유지, 중복 없음', () => {
+  const started = new Set(), lv = { 5: 0, 4: 0, 3: 0 }, days = words.filter((w) => w.ex).length / 15;
+  assert.ok(Number.isInteger(days) && days >= 10, `완성 단어 ${days * 15}`);
   for (let d = 0; d < 9; d++) {
     const day = S.pickNew(words, started, 15);
     assert.equal(day.length, 15);
     day.forEach((w) => { assert.ok(!started.has(w.id) && w.ex); started.add(w.id); lv[w.level]++; });
   }
   assert.ok(Math.abs(lv[5] / 135 - 0.19) < 0.02 && Math.abs(lv[4] / 135 - 0.19) < 0.02, JSON.stringify(lv));
+  for (let d = 9; d < days - 1; d++) S.pickNew(words, started, 15).forEach((w) => { assert.ok(!started.has(w.id) && w.ex); started.add(w.id); });
   assert.ok(S.pickNew(words, started, 99).length <= 15);
 });
 test('같은 단어 카드는 하루에 한 장', () => {

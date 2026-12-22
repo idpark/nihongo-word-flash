@@ -7,8 +7,19 @@ import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
 
-const LABEL = { again: '다시', hard: '어려움', good: '알맞음', easy: '쉬움' };
-let app, today, cards, queue, done, history, side, flipped, memo, busy, active = false, renderSeq = 0;
+// 뒤집은 뒤 아는 것만 누른다. 다 알면 알맞음, 하나도 모르면 다시, 일부만 알면 어려움으로 채점한다
+const LABEL = { good: '다 앎', hard: '일부만', again: '모름' };
+const ITEM = {
+  kanji: ['한자', '뜻을 앎'], kana: ['히라가나', '읽기를 앎'], sound: ['발음', '소리대로 말함'],
+  mean: ['뜻', '뜻을 앎'], recall: ['히라가나', '단어가 떠오름'], write: ['한자', '한자도 앎'],
+};
+const items = (c) => {
+  const k = hasKanji(words.get(c.wid));
+  if (c.type === 'A') return k ? ['kanji', 'kana', 'sound'] : ['mean', 'sound'];
+  return k ? ['recall', 'write', 'sound'] : ['recall', 'sound'];
+};
+const verdict = (c) => (knew.size === 0 ? 'again' : knew.size === items(c).length ? 'good' : 'hard');
+let knew = new Set(), app, today, cards, queue, done, history, side, flipped, memo, busy, active = false, renderSeq = 0;
 
 export async function enter(el, alive) {
   app = el;
@@ -45,7 +56,7 @@ async function show() {
   const my = ++renderSeq;
   stop();
   if (!queue.length) return finish();
-  side = sides(cur())[0]; flipped = false;
+  side = sides(cur())[0]; flipped = false; knew = new Set();
   const u = await getUser(cur().wid);
   if (my !== renderSeq) return;
   memo = u.memo || '';
@@ -87,7 +98,8 @@ function render() {
     : '<button class="primary" data-do="flip">뒤집기</button>'}
         <button class="step" data-do="skip" ${queue.length > 1 ? '' : 'disabled'}>다음${ICON.next}</button></div>
       ${flipped
-    ? `<div class="grades" role="group" aria-label="얼마나 잘 떠올랐나요">${Object.keys(LABEL).map((g) => `<button data-g="${g}">${LABEL[g]}<small>${when(g)}</small></button>`).join('')}</div>`
+    ? `<div class="checks" role="group" aria-label="아는 것만 눌러 주세요" style="--n:${items(c).length}">${items(c).map((k, i) => `<button data-knew="${k}" aria-pressed="${knew.has(k)}"><span class="box" aria-hidden="true">${knew.has(k) ? '✓' : i + 1}</span>${ITEM[k][0]}<small>${ITEM[k][1]}</small></button>`).join('')}</div>
+      <button class="primary rate" data-rate>${LABEL[verdict(c)]} · ${when(verdict(c))} <small>${knew.size ? '' : '아는 것만 눌러 주세요'}</small></button>`
     : `<div class="under sub">${side === 'kanji' ? '읽는 법과 뜻을 떠올린 뒤 뒤집어 보세요' : '뜻을 먼저 떠올린 뒤 뒤집어 보세요'}</div>`}</div>`;
 }
 
@@ -133,7 +145,7 @@ async function commit(changed, g, { requeue = null } = {}) {
   saveMemo();
   const c = cur(), before = changed.map((x) => cards.get(x.id));
   try {
-    const key = await saveReview(changed, { day: today, ts: Date.now(), cid: c.id, wid: c.wid, g, ivl: c.ivl });
+    const key = await saveReview(changed, { day: today, ts: Date.now(), cid: c.id, wid: c.wid, g, ivl: c.ivl, knew: [...knew] });
     history.push({ key, queue: [...queue], done, ids: changed.map((x) => x.id), before });
     changed.forEach((x) => cards.set(x.id, x));
     queue = queue.slice(1);
@@ -144,6 +156,12 @@ async function commit(changed, g, { requeue = null } = {}) {
     console.error(e);
     toast('채점을 저장하지 못했습니다. 다시 눌러 주세요.');
   } finally { busy = false; }
+}
+
+function toggleKnew(k) {
+  knew.has(k) ? knew.delete(k) : knew.add(k);
+  render();
+  app.querySelector(`[data-knew="${k}"]`)?.focus({ preventScroll: true });
 }
 
 function answer(g) {
@@ -190,8 +208,9 @@ function list() {
 }
 
 function onClick(e) {
-  const g = e.target.closest('[data-g]');
-  if (g) return answer(g.dataset.g);
+  const k = e.target.closest('[data-knew]');
+  if (k) return toggleKnew(k.dataset.knew);
+  if (e.target.closest('[data-rate]')) return answer(verdict(cur()));
   const s = e.target.closest('[data-side-to]');
   if (s) return turnTo(s.dataset.sideTo);
   const d = e.target.closest('[data-do]');
@@ -200,8 +219,9 @@ function onClick(e) {
 }
 function onKey(e) {
   if (e.target.matches('textarea,input') || document.getElementById('sheet').open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-  const g = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' }[e.key];
-  if (g && flipped && queue.length) answer(g);
+  const k = flipped && queue.length && items(cur())[Number(e.key) - 1];
+  if (k) toggleKnew(k);
+  else if (e.key === 'Enter' && flipped && queue.length && !e.target.closest('button,a,summary')) answer(verdict(cur()));
   else if (e.key === 'ArrowLeft') undo();
   else if (e.key === 'ArrowRight') skip();
   else if (e.key === ' ' && !e.target.closest('button,a,summary')) { e.preventDefault(); flip(); }
@@ -210,7 +230,7 @@ function onKey(e) {
 async function finish() {
   const my = renderSeq, log = await reviewsOn(today);
   if (my !== renderSeq) return;
-  const n = (g) => log.filter((r) => r.g === g).length;
+  const n = (g) => log.filter((r) => r.g === g || (g === 'good' && r.g === 'easy')).length;
   const tomorrow = dueCards([...cards.values()].filter((c) => words.has(c.wid)), addDays(today, 1)).length;
   const ids = [...new Set(log.map((r) => r.wid))].filter((id) => words.has(id));
   const known = n('known');

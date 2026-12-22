@@ -124,13 +124,6 @@ textarea { width: 100%; min-height: 4.5rem; padding: .7rem; border: 1px solid va
 .memo { background: var(--fill); padding: .4rem .8rem; border-radius: .5rem; white-space: pre-wrap; }
 
 .actions { position: sticky; bottom: 0; background: var(--desk); margin: 0 -1rem calc(-1 * max(1rem, env(safe-area-inset-bottom))); padding: .5rem 1rem max(.75rem, env(safe-area-inset-bottom)); }
-.grades { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
-.grades button { min-height: 4.25rem; border-radius: .9rem; background: var(--card); font-weight: 700; box-shadow: var(--shadow); line-height: 1.3; }
-.grades small { display: block; font-weight: 400; font-size: .8rem; color: var(--sub); }
-.grades [data-g=again] { color: var(--sheet); }
-@media (prefers-color-scheme: dark) { .grades [data-g=again] { color: #ff8b92; } }
-.grades [data-g=good] { background: var(--key); color: var(--key-ink); }
-.grades [data-g=good] small { color: inherit; opacity: .8; }
 .nav { display: grid; grid-template-columns: auto 1fr auto; gap: .4rem; align-items: center; margin-bottom: .5rem; }
 .nav .primary { min-height: 3rem; padding: .4rem; }
 .step { min-height: 3rem; display: inline-flex; align-items: center; gap: .1rem; padding: 0 .35rem; border-radius: .75rem; font-weight: 600; }
@@ -142,7 +135,7 @@ textarea { width: 100%; min-height: 4.5rem; padding: .7rem; border: 1px solid va
 .mean { font-size: 1.35rem; }
 
 /* 끝 */
-.tally { display: grid; grid-template-columns: repeat(4, 1fr); margin: 1.25rem 0; text-align: center; }
+.tally { display: grid; grid-template-columns: repeat(3, 1fr); margin: 1.25rem 0; text-align: center; }
 .tally b { display: block; font-size: 1.8rem; line-height: 1.2; }
 .done .card { padding: 3.25rem 1.5rem 1.5rem; margin: 1.75rem 0 1.25rem; }
 .done h1 { font-size: 1.5rem; }
@@ -169,3 +162,11 @@ dialog .face { padding: .5rem 0 1rem; }
 #toast button { font-weight: 700; text-decoration: underline; min-height: 2rem; }
 @media (max-height: 640px) { .flash .card { min-height: 16rem; } }
 @media (prefers-reduced-motion: reduce) { .turn { animation: none; } }
+.checks { display: grid; grid-template-columns: repeat(var(--n, 3), 1fr); gap: .5rem; }
+.checks button { min-height: 4rem; border-radius: .9rem; background: var(--card); font-weight: 700; box-shadow: var(--shadow); line-height: 1.3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; padding: .35rem .25rem; }
+.checks small { font-weight: 400; font-size: .78rem; color: var(--sub); }
+.checks .box { width: 1.3rem; height: 1.3rem; border-radius: .35rem; border: 1.5px solid var(--sub); font-size: .75rem; line-height: 1.15rem; color: var(--sub); }
+.checks [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--blue); color: var(--blue); }
+.checks [aria-pressed=true] .box { background: var(--blue); border-color: var(--blue); color: var(--card); font-weight: 700; }
+.rate { width: 100%; margin-top: .5rem; }
+.rate small { font-weight: 400; opacity: .75; }

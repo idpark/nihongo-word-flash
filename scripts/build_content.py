@@ -37,11 +37,37 @@ def main():
     words = {e["id"]: e for v in levels.values() for e in v}
     index = defaultdict(list)
     for e in words.values():
-        for k in ("pos", "m", "emoji", "tags", "ex", "links"):
+        for k in ("pos", "m", "emoji", "tags", "ex", "links", "uk", "note"):
             e.pop(k, None)
         for w in [e["w"], *e.get("altW", [])]:
             index[w].append(e)
     errors, seen = [], {}
+
+    # 단어 메모: 평소 히라가나로 쓰는 단어(uk)와 다른 읽기 설명(note). 예문 토큰을 읽기 전에 읽어 둔다
+    noted = {}
+    for path in sorted((ROOT / "content").glob("notes-*.txt")):
+        for no, line in enumerate(path.read_text("utf8").splitlines(), 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            where = f"{path.name}:{no}"
+            cols = [c.strip() for c in line.split(" | ")]
+            wid, _, w = cols[0].partition(" ")
+            e = words.get(wid)
+            if len(cols) != 3 or not e or e["w"] != w or cols[1] not in ("kana", "kanji") or not cols[2]:
+                errors.append(f"{where}: 형식·표기 확인 {line}")
+                continue
+            if not re.search(KANJI, w):
+                errors.append(f"{where}: 한자가 없는 단어 {w}")
+            if wid in noted:
+                errors.append(f"{where}: {wid} 중복 ({noted[wid]})")
+            noted[wid] = where
+            if cols[1] == "kana" and w not in cols[2]:
+                errors.append(f"{where}: kana 단어는 메모에 한자 표기 {w} 를 적어야 함")
+            if cols[1] == "kana":
+                e["uk"] = True
+                index[e["r"]].append(e)
+            if cols[2] != "-":
+                e["note"] = cols[2]
 
     def resolve(base, reading, where):
         hits = index.get(base, [])
@@ -115,6 +141,8 @@ def main():
                     if t.get("base") == jp:
                         del t["base"]
                 rid = resolve(base or jp, breading or (None if base else kana), where)
+                if rid and words[rid].get("uk") and re.search(KANJI, jp):
+                    errors.append(f"{where}: {jp} 는 보통 히라가나로 쓰는 단어 ({words[rid]['r']})")
                 if rid:
                     t["id"] = rid
                 out.append(t)
@@ -145,6 +173,9 @@ def main():
             only[wid] = where
             if wid not in seen:
                 e.update(pos=cols[1], m=cols[2])
+    for wid, where in noted.items():
+        if "m" not in words[wid]:
+            errors.append(f"{where}: 뜻이 없는 단어에 메모 {wid}")
     for wid in seen:
         for t in words[wid]["ex"]["tokens"]:
             if t.get("id") and "m" not in words[t["id"]]:

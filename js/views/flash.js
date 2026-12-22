@@ -2,7 +2,7 @@ import { words, esc, faces } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, reviewsOn, saveReview, undoReview, getUser, putUser } from '../db.js';
 import { dayKey, addDays, diffDays, grade, newCard, secondType, dueCards } from '../srs.js';
-import { ICON, wordHTML, exampleHTML, emojiHTML, hasKanji, kanjiHTML, readHTML, detailHTML, sayEx, sheeted, toast, openSheet, closeSheet } from '../ui.js';
+import { ICON, wordHTML, exampleHTML, emojiHTML, noteHTML, kanjiFront, kanjiHTML, readHTML, detailHTML, sayEx, sheeted, toast, openSheet, closeSheet } from '../ui.js';
 import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
@@ -14,7 +14,7 @@ const ITEM = {
   mean: ['뜻', '뜻을 앎'], recall: ['히라가나', '단어가 떠오름'], write: ['한자', '한자도 앎'],
 };
 const items = (c) => {
-  const k = hasKanji(words.get(c.wid));
+  const k = kanjiFront(words.get(c.wid));
   if (c.type === 'A') return k ? ['kanji', 'kana', 'sound'] : ['mean', 'sound'];
   return k ? ['recall', 'write', 'sound'] : ['recall', 'sound'];
 };
@@ -66,15 +66,16 @@ async function show() {
 
 // 카드에서 볼 수 있는 면: 첫째가 앞면, 둘째가 뒷면, 뜻은 언제나 마지막
 const SIDE = { kanji: '한자', read: '읽기', word: '단어', pic: '그림', ex: '예문', blank: '문제', mean: '뜻' };
-const sides = (c) => (c.type === 'A' ? (hasKanji(words.get(c.wid)) ? ['kanji', 'read', 'mean'] : ['word', words.get(c.wid).emoji ? 'pic' : 'ex', 'mean']) : [c.type === 'B' ? 'pic' : 'blank', 'word', 'mean']);
+const sides = (c) => (c.type === 'A' ? (kanjiFront(words.get(c.wid)) ? ['kanji', 'read', 'mean'] : ['word', words.get(c.wid).emoji ? 'pic' : 'ex', 'mean']) : [c.type === 'B' ? 'pic' : 'blank', 'word', 'mean']);
 
 function sideHTML(c, w) {
   const note = memo && !flipped ? `<p class="memo">${esc(memo)}</p>` : '';
-  if (side === 'word') return `<div class="face" data-wordface>${wordHTML(w)}</div>`;
+  const nt = side === sides(c)[0] ? '' : noteHTML(w); // 앞면에는 메모를 보여 주지 않는다
+  if (side === 'word') return `<div class="face"><div data-wordface style="display:contents">${wordHTML(w)}</div>${nt}</div>`;
   if (side === 'kanji') return `<div class="face">${kanjiHTML(w)}</div>`;
   if (side === 'read') return `<div class="face">${readHTML(w)}</div>`;
-  if (side === 'pic') return `<div class="face">${emojiHTML(w)}${c.type === 'B' && !flipped ? `<p class="ask">일본어로 떠올려 보세요</p>${note}${sheeted(w.m, '뜻 힌트')}` : ''}</div>`;
-  if (side === 'ex') return `<div class="face">${exampleHTML(w)}${sayEx(w)}</div>`;
+  if (side === 'pic') return `<div class="face">${emojiHTML(w)}${nt && c.type === 'A' ? nt : ''}${c.type === 'B' && !flipped ? `<p class="ask">일본어로 떠올려 보세요</p>${note}${sheeted(w.m, '뜻 힌트')}` : ''}</div>`;
+  if (side === 'ex') return `<div class="face">${exampleHTML(w)}${sayEx(w)}${nt}</div>`;
   if (side === 'blank') return `<div class="face"><p class="ask">빈칸에 들어갈 단어는?</p>${exampleHTML(w, { blank: true })}${note}</div>`;
   return `<div data-stop>${detailHTML(w, memo, { open: true, example: !sides(c).includes('ex') && !(sides(c).includes('read') && !w.emoji) })}</div>`;
 }
@@ -195,7 +196,7 @@ const name = (w) => { const f = faces(w, settings.script); return `<span lang="j
 function list() {
   // 말하기·빈칸 카드는 목록에 단어를 쓰면 답이 보이므로 종류만 보여 준다
   openSheet(`<h1 style="font-size:1.1rem">남은 카드 ${queue.length}장</h1><p class="sub">누르면 그 카드로 갑니다.</p><ul class="rows">${queue.map((c, i) =>
-    `<li><button data-jump="${i}">${c.type === 'A' ? (hasKanji(words.get(c.wid)) ? `<span lang="ja">${esc(words.get(c.wid).w)}</span>` : name(words.get(c.wid))) : `<span>${c.type === 'B' ? '그림 보고 말하기' : '예문 빈칸'}</span>`}<span class="sub">${isNew(c) ? '새 단어' : '복습'} · N${words.get(c.wid).level}</span></button></li>`).join('')}</ul>`);
+    `<li><button data-jump="${i}">${c.type === 'A' ? (kanjiFront(words.get(c.wid)) ? `<span lang="ja">${esc(words.get(c.wid).w)}</span>` : name(words.get(c.wid))) : `<span>${c.type === 'B' ? '그림 보고 말하기' : '예문 빈칸'}</span>`}<span class="sub">${isNew(c) ? '새 단어' : '복습'} · N${words.get(c.wid).level}</span></button></li>`).join('')}</ul>`);
   document.querySelector('#sheet .rows').onclick = (e) => {
     const b = e.target.closest('[data-jump]');
     if (!b || busy) return;

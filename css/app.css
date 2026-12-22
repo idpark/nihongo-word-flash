@@ -170,3 +170,5 @@ dialog .face { padding: .5rem 0 1rem; }
 .checks [aria-pressed=true] .box { background: var(--blue); border-color: var(--blue); color: var(--card); font-weight: 700; }
 .rate { width: 100%; margin-top: .5rem; }
 .rate small { font-weight: 400; opacity: .75; }
+.wnote { font-size: .9rem; color: var(--sub); background: var(--fill); padding: .45rem .8rem; border-radius: .6rem; max-width: 24rem; line-height: 1.5; margin: .25rem 0; }
+.sec .wnote { max-width: none; margin: 0; }

@@ -24,6 +24,7 @@ export function emojiSrc(e) {
 // 히라가나 중심이면 가나를 크게, 한자 중심이면 표기를 크게
 export function faces(w, mode) {
   const kana = hira(w.r);
+  if (w.uk) return { big: kana, small: '', bigKana: true }; // 평소 히라가나로 쓰는 단어
   if (mode === 'kanji') return { big: w.w, small: w.w === kana ? '' : kana, bigKana: w.w === w.r };
   return { big: kana, small: w.w === kana ? '' : w.w, bigKana: true };
 }

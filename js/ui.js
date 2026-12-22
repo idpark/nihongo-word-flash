@@ -101,19 +101,22 @@ function chips(title, ids) {
 export function detailHTML(w, memo, { example = true, open = false } = {}) {
   const l = w.links || {};
   const links = chips('예문에서', l.inExample || []) + chips('이 단어가 나오는 예문', l.usedIn || []) + chips('같은 한자', sameKanji(w)) + chips('같은 장면', sameScene(w));
-  return `<div class="sec"><h2>한국어 뜻</h2>${w.m ? `<span class="pos">${POS[w.pos] || ''}</span>${open ? `<b class="mean">${esc(w.m)}</b>` : sheeted(w.m, '눌러서 뜻 보기')}` : `<span class="sub">한국어 뜻은 준비 중입니다. (영어: ${esc(w.en)})</span>`}</div>
+  return `${w.note ? `<div class="sec"><h2>알아 둘 점</h2>${noteHTML(w)}</div>` : ''}<div class="sec"><h2>한국어 뜻</h2>${w.m ? `<span class="pos">${POS[w.pos] || ''}</span>${open ? `<b class="mean">${esc(w.m)}</b>` : sheeted(w.m, '눌러서 뜻 보기')}` : `<span class="sub">한국어 뜻은 준비 중입니다. (영어: ${esc(w.en)})</span>`}</div>
     ${example && w.ex ? `<div class="sec"><h2>예문</h2>${exampleHTML(w)}${sayEx(w)}</div>` : ''}
     ${links ? `<div class="sec"><h2>연결된 단어</h2>${links}</div>` : ''}
     ${memo === null ? '' : `<div class="sec"><h2><label for="memo-${w.id}">나만의 연상</label></h2><textarea id="memo-${w.id}" data-memo="${w.id}" maxlength="500" placeholder="예: 비 오는 날 빨간 우산을 샀다">${esc(memo)}</textarea></div>`}`;
 }
-// 한자가 있는 단어는 앞면에 한자만 보여 주고, 읽는 법은 뒤집어서 그림과 함께 보여 준다
-export const hasKanji = (w) => /[一-鿿々]/.test(w.w);
+// 한자로 쓰는 단어는 앞면에 한자만 보여 주고, 읽는 법은 뒤집어서 그림과 함께 보여 준다.
+// 한자가 있어도 평소 히라가나로 쓰는 단어(uk)는 히라가나 단어처럼 다룬다
+export const kanjiFront = (w) => /[一-鿿々]/.test(w.w) && !w.uk;
+// 다른 읽기, 헷갈리는 쓰임 (content/notes-*.txt)
+export const noteHTML = (w) => (w.note ? `<p class="wnote">${esc(w.note)}</p>` : '');
 export function kanjiHTML(w) {
   const n = Math.max(2, [...w.w].length);
   return `<div class="word" lang="ja" style="--fit:${Math.min(20, 74 / n).toFixed(1)}vw">${esc(w.w)}</div>
     <p class="ask">어떻게 읽을까요?</p>`;
 }
-export const readHTML = (w) => `${w.emoji ? emojiHTML(w) : ''}<div data-wordface style="display:contents">${wordHTML(w)}</div>${w.emoji || !w.ex ? '' : exampleHTML(w) + sayEx(w)}`;
+export const readHTML = (w) => `${w.emoji ? emojiHTML(w) : ''}<div data-wordface style="display:contents">${wordHTML(w)}</div>${noteHTML(w)}${w.emoji || !w.ex ? '' : exampleHTML(w) + sayEx(w)}`;
 export const emojiHTML = (w) => `<img class="emoji" src="${emojiSrc(w.emoji)}" alt="그림: ${esc(w.emoji)}" width="150" height="150">`;
 
 export function openSheet(html) {

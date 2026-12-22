@@ -4,7 +4,7 @@ import { words, esc, faces } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, reviewsOn, studyDays, getUser, unskip } from '../db.js';
 import { dayKey, dayWords } from '../srs.js';
-import { ICON, wordHTML, exampleHTML, emojiHTML, hasKanji, kanjiHTML, readHTML, detailHTML, sayEx, toast } from '../ui.js';
+import { ICON, wordHTML, exampleHTML, emojiHTML, noteHTML, kanjiFront, kanjiHTML, readHTML, detailHTML, sayEx, toast } from '../ui.js';
 import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
@@ -89,7 +89,7 @@ async function relearn(ids) {
 
 // 카드로 다시 보기
 const SIDE = { kanji: '한자', read: '읽기', word: '단어', pic: '그림', ex: '예문', mean: '뜻' };
-const sides = (w) => (hasKanji(w) ? ['kanji', 'read', 'mean'] : ['word', w.emoji ? 'pic' : 'ex', 'mean']);
+const sides = (w) => (kanjiFront(w) ? ['kanji', 'read', 'mean'] : ['word', w.emoji ? 'pic' : 'ex', 'mean']);
 
 async function startCards(alive) {
   at = 0;
@@ -112,8 +112,8 @@ function sideHTML(w) {
   if (side === 'word') return `<div class="face" data-wordface>${wordHTML(w)}</div>`;
   if (side === 'kanji') return `<div class="face">${kanjiHTML(w)}</div>`;
   if (side === 'read') return `<div class="face">${readHTML(w)}</div>`;
-  if (side === 'pic') return `<div class="face">${emojiHTML(w)}</div>`;
-  if (side === 'ex') return `<div class="face">${exampleHTML(w)}${sayEx(w)}</div>`;
+  if (side === 'pic') return `<div class="face">${emojiHTML(w)}${noteHTML(w)}</div>`;
+  if (side === 'ex') return `<div class="face">${exampleHTML(w)}${sayEx(w)}${noteHTML(w)}</div>`;
   return `<div data-stop>${detailHTML(w, null, { open: true, example: !!w.emoji })}${memo ? `<div class="sec"><h2>나만의 연상</h2><p class="memo">${esc(memo)}</p></div>` : ''}</div>`;
 }
 function render() {

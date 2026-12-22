@@ -4,7 +4,7 @@ import { words, esc, faces } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, reviewsOn, studyDays, getUser, unskip } from '../db.js';
 import { dayKey, dayWords } from '../srs.js';
-import { ICON, wordHTML, exampleHTML, emojiHTML, detailHTML, sayEx, toast } from '../ui.js';
+import { ICON, wordHTML, exampleHTML, emojiHTML, hasKanji, kanjiHTML, readHTML, detailHTML, sayEx, toast } from '../ui.js';
 import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
@@ -88,8 +88,8 @@ async function relearn(ids) {
 }
 
 // 카드로 다시 보기
-const SIDE = { word: '단어', pic: '그림', ex: '예문', mean: '뜻' };
-const sides = (w) => ['word', w.emoji ? 'pic' : 'ex', 'mean'];
+const SIDE = { kanji: '한자', read: '읽기', word: '단어', pic: '그림', ex: '예문', mean: '뜻' };
+const sides = (w) => (hasKanji(w) ? ['kanji', 'read', 'mean'] : ['word', w.emoji ? 'pic' : 'ex', 'mean']);
 
 async function startCards(alive) {
   at = 0;
@@ -104,12 +104,14 @@ async function show() {
   stop();
   const u = await getUser(w.id);
   if (my !== seq) return;
-  side = 'word'; memo = u.memo || '';
+  side = sides(w)[0]; memo = u.memo || '';
   render();
-  if (settings.autoplay) speakWord(w, { quiet: true });
+  if (settings.autoplay && side === 'word') speakWord(w, { quiet: true });
 }
 function sideHTML(w) {
   if (side === 'word') return `<div class="face" data-wordface>${wordHTML(w)}</div>`;
+  if (side === 'kanji') return `<div class="face">${kanjiHTML(w)}</div>`;
+  if (side === 'read') return `<div class="face">${readHTML(w)}</div>`;
   if (side === 'pic') return `<div class="face">${emojiHTML(w)}</div>`;
   if (side === 'ex') return `<div class="face">${exampleHTML(w)}${sayEx(w)}</div>`;
   return `<div data-stop>${detailHTML(w, null, { open: true, example: !!w.emoji })}${memo ? `<div class="sec"><h2>나만의 연상</h2><p class="memo">${esc(memo)}</p></div>` : ''}</div>`;
@@ -127,13 +129,14 @@ function render() {
 }
 function turnTo(s) {
   if (s === side) return;
-  const seg = document.activeElement?.matches('[data-side-to]');
+  const wasKanji = side === 'kanji', seg = document.activeElement?.matches('[data-side-to]');
   side = s;
   render();
   scrollTo(0, 0);
   if (seg) app.querySelector(`[data-side-to="${s}"]`).focus({ preventScroll: true });
+  if (wasKanji && s === 'read' && settings.autoplay) speakWord(list[at], { quiet: true });
 }
-const flip = () => turnTo(side === 'word' ? sides(list[at])[1] : 'word');
+const flip = () => { const [front, back] = sides(list[at]); turnTo(side === front ? back : front); };
 function move(n) {
   if (at + n < 0) return;
   if (at + n >= list.length) { location.hash = `#/days/${day}`; return; }

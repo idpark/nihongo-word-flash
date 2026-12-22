@@ -106,6 +106,14 @@ export function detailHTML(w, memo, { example = true, open = false } = {}) {
     ${links ? `<div class="sec"><h2>연결된 단어</h2>${links}</div>` : ''}
     ${memo === null ? '' : `<div class="sec"><h2><label for="memo-${w.id}">나만의 연상</label></h2><textarea id="memo-${w.id}" data-memo="${w.id}" maxlength="500" placeholder="예: 비 오는 날 빨간 우산을 샀다">${esc(memo)}</textarea></div>`}`;
 }
+// 한자가 있는 단어는 앞면에 한자만 보여 주고, 읽는 법은 뒤집어서 그림과 함께 보여 준다
+export const hasKanji = (w) => /[一-鿿々]/.test(w.w);
+export function kanjiHTML(w) {
+  const n = Math.max(2, [...w.w].length);
+  return `<div class="word" lang="ja" style="--fit:${Math.min(20, 74 / n).toFixed(1)}vw">${esc(w.w)}</div>
+    <p class="ask">어떻게 읽을까요?</p>`;
+}
+export const readHTML = (w) => `${w.emoji ? emojiHTML(w) : ''}<div data-wordface style="display:contents">${wordHTML(w)}</div>${w.emoji || !w.ex ? '' : exampleHTML(w) + sayEx(w)}`;
 export const emojiHTML = (w) => `<img class="emoji" src="${emojiSrc(w.emoji)}" alt="그림: ${esc(w.emoji)}" width="150" height="150">`;
 
 export function openSheet(html) {

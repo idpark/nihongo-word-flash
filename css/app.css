@@ -206,3 +206,45 @@ dialog .face { padding: .5rem 0 1rem; }
 .gram-ex mark { background: none; color: var(--blue); font-weight: 700; text-decoration: underline; text-underline-offset: .25em; }
 .flash-on { animation: flashon 1.2s ease-out; }
 @keyframes flashon { from { box-shadow: inset 0 0 0 3px var(--blue); } }
+/* 학습 진척 */
+.stats .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.tile { background: var(--card); border-radius: .9rem; padding: .8rem .9rem; display: grid; gap: .15rem; align-content: start; }
+.tile b { font-size: 1.6rem; line-height: 1.2; }
+.tile .sub { font-size: .8rem; }
+.stats .note { margin: .8rem .25rem 0; }
+.stats .empty { padding: 1.25rem; display: grid; gap: .5rem; }
+.stats .empty .primary { text-align: center; text-decoration: none; line-height: 2rem; margin-top: .5rem; }
+.stats .sec { margin-top: 1.5rem; }
+.stats .sec h2 { font-size: .95rem; color: var(--sub); font-weight: 600; margin: 0 0 .7rem .25rem; }
+.stats .sec h2 .sub { font-weight: 400; font-size: .85rem; }
+.lv { display: grid; gap: .8rem; list-style: none; margin: 0; padding: 0 .25rem; }
+.lv li { display: grid; grid-template-columns: 4.2rem 1fr 8.2rem; gap: .7rem; align-items: center; }
+.lv b { font-size: .95rem; }
+.lv small { font-size: .75rem; }
+.lv li > .sub { text-align: right; }
+.track.two { position: relative; height: .6rem; }
+.track.two i { position: absolute; left: 0; top: 0; }
+.track .st, .legend .st { background: var(--blue); opacity: .45; }
+.track .ln, .legend .ln { background: var(--ink); }
+.legend { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin: .6rem .25rem 0; font-size: .8rem; }
+.legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: .2rem; }
+.legend i:not(:first-child) { margin-left: .4rem; }
+.cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: minmax(0, 1.5rem); justify-content: center; gap: 3px; padding: .75rem; background: var(--card); border-radius: .9rem; }
+.cal i { aspect-ratio: 1; border-radius: 3px; background: var(--fill); }
+.cal .c-1 { background: none; }
+.c1 { background: var(--blue) !important; opacity: .3; }
+.c2 { background: var(--blue) !important; opacity: .5; }
+.c3 { background: var(--blue) !important; opacity: .75; }
+.c4 { background: var(--blue) !important; }
+.legend .c1, .legend .c2, .legend .c3, .legend .c4 { margin-left: 0; }
+.fc { display: grid; grid-template-columns: repeat(7, 1fr); gap: .4rem; list-style: none; margin: 0; padding: .75rem; background: var(--card); border-radius: .9rem; text-align: center; }
+.fc li { display: grid; gap: .2rem; justify-items: center; }
+.bar-v { display: flex; align-items: flex-end; width: 1.3rem; height: 4.5rem; background: var(--fill); border-radius: .35rem; overflow: hidden; }
+.bar-v i { display: block; width: 100%; background: var(--blue); border-radius: .35rem; }
+.fc b { font-size: .95rem; }
+.fc .sub { font-size: .8rem; }
+.stack { display: flex; gap: 2px; height: 1rem; border-radius: .5rem; overflow: hidden; background: var(--fill); }
+.v-good { background: var(--ink); }
+.v-hard { background: var(--blue); }
+.v-again { background: var(--sheet); }
+.chip small { font-size: .8rem; }

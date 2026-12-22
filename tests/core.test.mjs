@@ -131,3 +131,34 @@ test('미나와 켄 이야기: 한 화에 그 화의 15단어가 모두 나오�
     }
   });
 });
+test('학습 진척: 시작·익힘·정답률·예보·자주 틀리는 단어', async () => {
+  const { learningStats } = await import('../js/stats.js');
+  const T = '2026-12-23', ws = words.filter((w) => w.ex).slice(0, 3);
+  const [a, b, c] = ws.map((w) => w.id);
+  const cards = [
+    { ...S.newCard(a, 'A', '2026-12-01'), ivl: 10, due: '2026-12-25', reps: 3 },
+    { ...S.newCard(a, 'B', '2026-12-02'), ivl: 8, due: '2026-12-24', reps: 2 },
+    { ...S.newCard(b, 'A', '2026-12-20'), ivl: 1, due: '2026-12-21', reps: 1 },
+    { ...S.newCard(c, 'A', T), known: true, ivl: 120, due: '2027-04-22' },
+  ];
+  const reviews = [
+    { day: '2026-12-22', cid: `${b}:A`, wid: b, g: 'again', knew: [] },
+    { day: '2026-12-21', cid: `${b}:A`, wid: b, g: 'again', knew: [] },
+    { day: T, cid: `${a}:A`, wid: a, g: 'good', knew: ['sound', 'kana'] },
+    { day: T, cid: `${b}:A`, wid: b, g: 'hard', knew: ['sound'] },
+    { day: '2026-12-01', cid: `${a}:A`, wid: a, g: 'good', knew: ['sound'] },
+    { day: T, cid: `${c}:A`, wid: c, g: 'known' },
+  ];
+  const s = learningStats({ cards, reviews, words, today: T, perDay: 15, itemsOf: () => ['kana', 'sound'] });
+  assert.equal(s.started, 2);           // 건너뛴 단어(known)는 빼고
+  assert.equal(s.learned, 1);           // 모든 카드 간격 7일 이상
+  assert.equal(s.week, 4);
+  assert.equal(s.acc7, 0.5);
+  assert.deepEqual(s.verdict, { good: 2, hard: 1, again: 2 }); // 30일 안
+  assert.deepEqual(s.items.sound, { shown: 5, knew: 3 });
+  assert.equal(s.forecast[0].n, 1);     // 밀린 b는 오늘
+  assert.equal(s.forecast[1].n, 1);     // a는 가장 이른 카드(B) 날짜
+  assert.equal(s.weak[0].wid, b); assert.equal(s.weak[0].n, 2);
+  assert.equal(s.perDayCount[T], 2);
+  assert.equal(s.finish, S.addDays(T, Math.ceil((s.total - 2) / 15)));
+});

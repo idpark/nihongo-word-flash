@@ -2,22 +2,14 @@ import { words, esc, faces, epOf, stories } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, reviewsOn, saveReview, undoReview, getUser, putUser } from '../db.js';
 import { dayKey, addDays, diffDays, grade, newCard, secondType, dueCards } from '../srs.js';
-import { ICON, wordHTML, exampleHTML, emojiHTML, noteHTML, kanjiFront, kanjiHTML, readHTML, detailHTML, sayEx, sheeted, toast, openSheet, closeSheet } from '../ui.js';
+import { ICON, wordHTML, exampleHTML, emojiHTML, noteHTML, kanjiFront, kanjiHTML, readHTML, detailHTML, sayEx, sheeted, ITEM, cardItems, toast, openSheet, closeSheet } from '../ui.js';
 import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
 
 // 뒤집은 뒤 아는 것만 누른다. 다 알면 알맞음, 하나도 모르면 다시, 일부만 알면 어려움으로 채점한다
 const LABEL = { good: '다 앎', hard: '일부만', again: '모름' };
-const ITEM = {
-  kanji: ['한자', '뜻을 앎'], kana: ['히라가나', '읽기를 앎'], sound: ['발음', '소리대로 말함'],
-  mean: ['뜻', '뜻을 앎'], recall: ['히라가나', '단어가 떠오름'], write: ['한자', '한자도 앎'],
-};
-const items = (c) => {
-  const k = kanjiFront(words.get(c.wid));
-  if (c.type === 'A') return k ? ['kanji', 'kana', 'sound'] : ['mean', 'sound'];
-  return k ? ['recall', 'write', 'sound'] : ['recall', 'sound'];
-};
+const items = (c) => cardItems(c.id);
 const verdict = (c) => (knew.size === 0 ? 'again' : knew.size === items(c).length ? 'good' : 'hard');
 let knew = new Set(), app, today, cards, queue, done, history, side, flipped, memo, busy, active = false, renderSeq = 0;
 

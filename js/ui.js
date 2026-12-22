@@ -116,6 +116,19 @@ export function detailHTML(w, memo, { example = true, open = false } = {}) {
 // 한자로 쓰는 단어는 앞면에 한자만 보여 주고, 읽는 법은 뒤집어서 그림과 함께 보여 준다.
 // 한자가 있어도 평소 히라가나로 쓰는 단어(uk)는 히라가나 단어처럼 다룬다
 export const kanjiFront = (w) => /[一-鿿々]/.test(w.w) && !w.uk;
+
+// 채점 때 '아는 것'으로 고르는 항목. 카드 id(단어:종류)마다 정해진다
+export const ITEM = {
+  kanji: ['한자', '뜻을 앎'], kana: ['히라가나', '읽기를 앎'], sound: ['발음', '소리대로 말함'],
+  mean: ['뜻', '뜻을 앎'], recall: ['히라가나', '단어가 떠오름'], write: ['한자', '한자도 앎'],
+};
+export function cardItems(cid) {
+  const [wid, type] = cid.split(':'), w = words.get(wid);
+  if (!w) return [];
+  const k = kanjiFront(w);
+  if (type === 'A') return k ? ['kanji', 'kana', 'sound'] : ['mean', 'sound'];
+  return k ? ['recall', 'write', 'sound'] : ['recall', 'sound'];
+}
 // 다른 읽기, 헷갈리는 쓰임 (content/notes-*.txt)
 export const noteHTML = (w) => (w.note ? `<p class="wnote">${esc(w.note)}</p>` : '');
 export function kanjiHTML(w) {

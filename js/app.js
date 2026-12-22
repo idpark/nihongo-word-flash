@@ -9,10 +9,11 @@ import * as home from './views/home.js';
 import * as flash from './views/flash.js';
 import * as days from './views/days.js';
 import * as story from './views/story.js';
+import * as stats from './views/stats.js';
 import * as settingsView from './views/settings.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
-const VIEWS = { '': home, flash, days, story, settings: settingsView };
+const VIEWS = { '': home, flash, days, story, stats, settings: settingsView };
 let view, seq = 0;
 
 async function route() {

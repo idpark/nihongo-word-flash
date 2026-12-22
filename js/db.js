@@ -30,6 +30,7 @@ async function tx(stores, mode, fn) {
 }
 
 export const allCards = () => tx(['cards'], 'readonly', (s) => req(s('cards').getAll()));
+export const allReviews = () => tx(['reviews'], 'readonly', (s) => req(s('reviews').getAll()));
 export const reviewsOn = (day) => tx(['reviews'], 'readonly', (s) => req(s('reviews').index('day').getAll(day)));
 export async function studyDays() {
   return tx(['reviews'], 'readonly', (s) => new Promise((ok, no) => {

@@ -232,11 +232,13 @@ async function finish() {
   const no = Math.max(0, ...ids.map((id) => epOf.get(id) || 0));
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/" aria-label="홈으로" style="color:inherit">${ICON.close}</a></div>
-    <div class="done"><section class="card"><h1>${graded.length ? '오늘 학습을 모두 마쳤습니다' : '오늘 할 테스트가 없습니다'}</h1>
+    <div class="done"><section class="card"><h1>${graded.length ? '복습과 새 단어를 마쳤습니다' : '오늘 할 테스트가 없습니다'}</h1>
       ${graded.length ? `<div class="tally num"><div><b>${ok}</b><span class="sub">맞음</span></div><div><b>${graded.length - ok}</b><span class="sub">틀림</span></div><div><b>${up}</b><span class="sub">단계 오름</span></div></div>
         <p>오늘 정답률 <b class="num">${Math.round((ok / graded.length) * 100)}%</b></p>` : ''}
       <p>${tomorrow ? `내일 테스트할 문제는 <b class="num">${tomorrow}개</b>입니다.` : '내일은 테스트할 문제가 없습니다.'}</p>
-      ${no && stories[no - 1] ? `<p style="margin-top:1.25rem"><a class="daylink" href="#/story/${no}" style="margin:0"><span>📖 오늘의 이야기: ${no}화 <span lang="ja">${esc(stories[no - 1].title)}</span></span>${ICON.next}</a></p>` : ''}
-      <p style="margin-top:1.25rem"><a class="primary" href="#/" style="text-align:center;text-decoration:none;line-height:2rem">홈으로</a></p></section>
+      ${no && stories[no - 1] ? `<p style="margin-top:1.25rem" class="sub">마지막으로 오늘 배운 단어를 이야기 속에서 다시 만나 봅니다.</p>
+        <p style="margin-top:.6rem"><a class="primary" href="#/story/${no}" style="text-align:center;text-decoration:none;line-height:2rem">📖 ${no}화 이야기 읽기 <span lang="ja">${esc(stories[no - 1].title)}</span></a></p>
+        <p style="margin-top:.6rem"><a class="quiet" href="#/" style="display:flex;justify-content:center;align-items:center;text-decoration:none;color:inherit">나중에 읽기 · 홈으로</a></p>`
+      : '<p style="margin-top:1.25rem"><a class="primary" href="#/" style="text-align:center;text-decoration:none;line-height:2rem">홈으로</a></p>'}</section>
       ${ids.length ? `<div class="sec"><h2>오늘 본 단어</h2><div class="chips">${ids.map((id) => `<button class="chip" lang="ja" style="background:var(--card)" data-act="open" data-id="${id}">${esc(faces(words.get(id), settings.script).big)}</button>`).join('')}</div></div>` : ''}</div>`;
 }

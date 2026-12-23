@@ -12,9 +12,10 @@ import * as days from './views/days.js';
 import * as story from './views/story.js';
 import * as stats from './views/stats.js';
 import * as settingsView from './views/settings.js';
+import * as intro from './views/intro.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
-const VIEWS = { '': home, learn, flash: learn, days, story, stats, settings: settingsView };
+const VIEWS = { '': home, learn, flash: learn, days, story, stats, settings: settingsView, intro };
 let view, seq = 0;
 
 async function route() {

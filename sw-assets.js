@@ -1,5 +1,5 @@
 self.ASSETS = {
- "version": "8c408581f202",
+ "version": "78e9ea173e5d",
  "files": [
   "./",
   "index.html",
@@ -25,10 +25,12 @@ self.ASSETS = {
   "js/srs.js",
   "js/state.js",
   "js/stats.js",
+  "js/today.js",
   "js/tts.js",
   "js/ui.js",
   "js/views/days.js",
   "js/views/home.js",
+  "js/views/intro.js",
   "js/views/learn.js",
   "js/views/settings.js",
   "js/views/stats.js",

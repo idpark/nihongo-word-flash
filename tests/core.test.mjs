@@ -219,3 +219,31 @@ test('문법 목록: 레벨 순서, 번호·형태가 겹치지 않음', () => {
   }
   assert.deepEqual(G.map((g) => g.order), G.map((_, i) => i + 1));
 });
+
+test('오늘의 길: 시간 어림, 복습 한도, 다음 목표, 이번 주', async () => {
+  const D = await import('../js/today.js');
+  assert.equal(D.secPerQuestion([]), D.DEFAULT_SEC);
+  assert.equal(D.secPerQuestion(Array.from({ length: 11 }, (_, i) => ({ ok: true, ms: (i + 1) * 1000 }))), 6);
+  assert.equal(D.secPerQuestion(Array.from({ length: 11 }, () => ({ ok: true, ms: 90000 }))), 20);
+  // 20분, 한 문제 6초, 새 단어 15개(테스트 45), 이야기 2분: (1200 - 120 - 180 - 270) / 6 = 105
+  assert.equal(D.reviewBudget({ minutes: 20, sec: 6, fresh: 15, freshQ: 45 }), 105);
+  assert.equal(D.reviewBudget({ minutes: 0, sec: 6, fresh: 15, freshQ: 45 }), null);
+  assert.equal(D.reviewBudget({ minutes: 10, sec: 20, fresh: 30, freshQ: 120 }), 20);
+  // 한도를 넘으면 오래 밀린 것부터 남기고 원래 순서는 지킨다
+  const due = [{ id: 'a', due: '2026-12-20' }, { id: 'b', due: '2026-12-01' }, { id: 'c', due: '2026-12-10' }];
+  assert.deepEqual(D.capDue(due, 2), { due: [due[1], due[2]], left: 1 });
+  assert.deepEqual(D.capDue(due, null), { due, left: 0 });
+  assert.deepEqual(D.nextGoal(0, 3362, 15), { goal: 50, prev: 0, left: 50, days: 4 });
+  assert.deepEqual(D.nextGoal(75, 3362, 15), { goal: 100, prev: 50, left: 25, days: 2 });
+  assert.equal(D.nextGoal(3100, 3362, 15).goal, 3362);
+  assert.equal(D.nextGoal(3362, 3362, 15).left, 0);
+  // 2026-12-24는 목요일: 월요일 12-21부터
+  const w = D.weekDots(['2026-12-21', '2026-12-23'], '2026-12-24');
+  assert.deepEqual(w.map((d) => d.day[9] + (d.done ? '●' : d.today ? '◎' : d.future ? '·' : '○')), ['1●', '2○', '3●', '4◎', '5·', '6·', '7·']);
+  // 단계: 복습이 남았으면 ①이 지금, 새 단어 테스트는 뜻(+ 한자면 읽기) × 2
+  const T = '2026-12-24', isKanji = (w) => w.k;
+  const cards = [{ id: 'x:mean', wid: 'x', start: '2026-12-20', due: T }, { id: 'y:mean', wid: 'y', start: T, due: T }];
+  const [r, n, s] = D.stages({ due: cards, fresh: [{ id: 'z', k: true }, { id: 'q', k: false }], cards, today: T, isKanji, sec: 6, storyNo: 3, storyLines: 15, storyRead: false, noMore: false });
+  assert.deepEqual([r.count, r.done, n.words, n.left, n.count, n.done, s.done], [1, false, 3, 2, 7, false, false]);
+  assert.equal(D.stages({ due: [], fresh: [], cards, today: T, isKanji, sec: 6, storyNo: 3, storyLines: 15, storyRead: true, noMore: false }).every((x) => x.done), true);
+});

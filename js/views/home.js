@@ -1,40 +1,91 @@
-import { words, total, stories, epOf, esc } from '../data.js';
+// 홈 '오늘의 길': 오늘 할 일을 ① 복습 ② 새 단어 ③ 이야기 세 단계로 보여 주고, 큰 버튼은 늘 다음 단계만 연다
+import { words, total, stories, epOf, esc, kanjiFront } from '../data.js';
 import { settings } from '../state.js';
-import { allCards, studyDays, getMeta } from '../db.js';
-import { dayKey, streak } from '../srs.js';
+import { allCards, studyDays, getMeta, setMeta, reviewsOn } from '../db.js';
+import { dayKey, addDays, streak, dueTests } from '../srs.js';
 import { ICON } from '../ui.js';
 import { plan } from '../plan.js';
+import { stages, nextGoal, weekDots, minutes } from '../today.js';
 
-// 지금 배우는 화: 시작한 단어 가운데 가장 뒤 화 (아직 하나도 안 했으면 1화)
-const storyNo = (cards) => Math.max(1, ...cards.map((c) => epOf.get(c.wid) || 0));
+const WEEK = ['월', '화', '수', '목', '금', '토', '일'];
+
+// 오늘 읽을 이야기: 오늘 배운(또는 배울) 단어의 화. 새 단어가 없는 날은 마지막으로 배운 화
+function storyOf(cards, fresh, today) {
+  const ep = (ids) => Math.max(0, ...ids.map((id) => epOf.get(id) || 0));
+  return ep(cards.filter((c) => c.start === today).map((c) => c.wid)) || ep(fresh.map((w) => w.id)) || ep(cards.map((c) => c.wid));
+}
 
 export async function enter(app, alive) {
   const today = dayKey();
-  const [cards, days, lastBackup] = await Promise.all([allCards(), studyDays(), getMeta('lastBackup')]);
+  const [cards, days, lastBackup, read, intro, log] = await Promise.all([allCards(), studyDays(), getMeta('lastBackup'), getMeta('storyRead'), getMeta('introSeen'), reviewsOn(today)]);
+  if (!intro) { location.replace('#/intro'); return; }
   const p = await plan(cards, today);
   if (!alive()) return;
-  const n = p.fresh.length, r = p.due.length, sum = n + r;
-  const dayNo = days.length + (days.includes(today) ? 0 : 1), run = streak(days, today);
-  const mix = [5, 4, 3].map((l) => [l, p.fresh.filter((w) => w.level === l).length]).filter(([, c]) => c).map(([l, c]) => `N${l} ${c}`).join(' · ');
-  const started = { 5: 0, 4: 0, 3: 0 };
-  new Set(cards.map((c) => c.wid)).forEach((id) => { const w = words.get(id); if (w && !w.group) started[w.level]++; });
-  const cta = p.touched ? '이어서 하기' : '오늘의 학습 시작';
-  const out = p.noMore ? '준비된 단어를 모두 시작했습니다. 복습은 계속됩니다.' : '';
+
+  const no = storyOf(cards, p.fresh, today), ep = stories[no - 1];
+  const [rev, neu, sto] = stages({ due: p.due, fresh: p.fresh, cards, today, isKanji: kanjiFront, sec: p.sec, storyNo: ep ? no : 0,
+    storyLines: ep?.lines.length || 0, storyRead: read?.day === today && read.no === no, noMore: p.noMore });
+  const studied = days.includes(today) || log.length > 0;
+  const dayNo = days.length + (studied ? 0 : 1), run = streak(days, today);
+  const steps = [rev, neu, sto], now = steps.find((s) => !s.done);
+  const left = steps.filter((s) => !s.done).reduce((n, s) => n + s.sec, 0);
+
+  // 큰 버튼: 지금 할 단계 하나
+  const go = !now ? null
+    : now.key === 'story' ? { href: `#/story/${sto.no}`, label: `${sto.no}화 이야기 읽기` }
+    : { href: '#/learn', label: now.key === 'review' ? (log.length ? '복습 이어서 하기' : '복습 테스트 시작') : neu.started ? '새 단어 이어서 하기' : '새 단어 시작' };
+
+  const row = (s, n, title, info) => `<li class="${s.done ? 'ok' : s === now ? 'now' : ''}"><span class="mk" aria-hidden="true">${s.done ? '✓' : n}</span>
+    <span class="tt">${title}</span><span class="sub num">${info}</span></li>`;
+  const revInfo = rev.done ? (log.some((r) => r.q !== 'see') ? '마침' : '오늘은 없음') : `${rev.count}문제 · 약 ${minutes(rev.sec)}분`;
+  const neuInfo = neu.none ? '준비된 단어를 다 배움' : neu.done ? `${neu.words}개 마침` : `${neu.left ? `보기 ${neu.left} · ` : ''}테스트 ${neu.count} · 약 ${minutes(neu.sec)}분`;
+  const stoInfo = !ep ? '' : sto.done ? '읽음' : `약 ${minutes(sto.sec)}분`;
+
+  // 다 끝낸 날: 오늘 결과와 내일, 더 해 볼 것
+  const graded = log.filter((r) => typeof r.ok === 'boolean'), ok = graded.filter((r) => r.ok).length;
+  const live = cards.filter((c) => words.has(c.wid));
+  const tomorrow = dueTests(live, addDays(today, 1)).length;
+  const doneHTML = `<p class="done-t">오늘 학습을 마쳤습니다</p>
+    <p class="sub num">${graded.length ? `오늘 ${graded.length}문제 · 정답률 ${Math.round((ok / graded.length) * 100)}% · ` : ''}내일 테스트 ${tomorrow}문제</p>
+    <div class="more">${p.deferred ? `<a class="primary" href="#/learn" data-uncap>남은 복습 ${p.deferred}문제 더 하기</a>` : ''}
+      ${ep ? `<a class="quiet" href="#/story/${no}">📖 ${no}화 다시 듣기</a>` : ''}
+      ${graded.length ? '<a class="quiet" href="#/days">오늘 단어 다시 보기</a>' : ''}</div>`;
+
+  // 다음 목표: 시작한 단어 수 기준. 레벨별 진도는 학습 진척 화면에 있다
+  const started = new Set(live.filter((c) => !words.get(c.wid).group).map((c) => c.wid)).size;
+  const all = total[5] + total[4] + total[3];
+  const g = nextGoal(started, all, settings.newPerDay);
+  const pct = g.goal > g.prev ? ((started - g.prev) / (g.goal - g.prev)) * 100 : 100;
+  const week = weekDots(days.concat(studied ? [today] : []), today);
   const stale = days.length >= 7 && (!lastBackup || Date.now() - Date.parse(lastBackup) > 14 * 864e5);
+
   app.className = 'home';
   app.innerHTML = `
-    <div class="bar"><h1 class="num">${dayNo}일차</h1>${run > 1 ? `<span class="sub num">연속 ${run}일</span>` : ''}
+    <div class="bar"><h1 class="num">${dayNo}일째</h1>${run > 1 ? `<span class="sub num">연속 ${run}일</span>` : ''}
       <a class="icon" href="#/settings" aria-label="설정" style="color:inherit">${ICON.gear}</a></div>
-    <section class="card">
-      ${sum ? `<p class="big num">${sum}<small>개 남음</small></p>
-        <p class="mix sub num">${[n && `새 단어 ${n} (${mix})`, r && `테스트 ${r}`].filter(Boolean).join(' · ')}</p>
-        <a class="primary" href="#/learn" style="text-align:center;text-decoration:none;line-height:2rem">${cta}</a>
-        ${p.throttled ? '<p class="sub" style="margin-top:.9rem">복습 테스트가 150개 넘게 밀려 오늘은 새 단어를 3개로 줄였습니다.</p>' : ''}`
-      : `<p style="font-size:1.4rem;font-weight:700">오늘 학습을 모두 마쳤습니다</p><p class="sub" style="margin-top:.5rem">${out || '내일 테스트할 문제가 준비됩니다.'}</p>`}
+    <section class="today" aria-label="오늘 할 일">
+      ${now ? `<p class="sub num">오늘 남은 시간 약 ${minutes(left)}분</p>` : ''}
+      <ol class="path">
+        ${row(rev, 1, '복습 테스트', revInfo)}
+        ${row(neu, 2, `새 단어${neu.words ? ` ${neu.words}개` : ''}`, neuInfo)}
+        ${ep ? row(sto, 3, `${no}화 이야기 <span lang="ja">${esc(ep.title)}</span>`, stoInfo) : ''}
+      </ol>
+      ${go ? `<a class="primary" href="${go.href}">${go.label}</a>` : doneHTML}
+      ${now?.key === 'story' ? '<p class="sub hint">오늘 배운 단어를 이야기 속에서 다시 만나 봅니다.</p>' : ''}
+      ${now && (p.throttled || p.deferred) ? `<p class="sub hint">${[p.throttled && '복습이 많이 밀려 오늘은 새 단어를 3개로 줄였습니다.', p.deferred && `하루 목표 ${settings.dailyMinutes}분에 맞춰 오래 밀린 복습부터 내고, ${p.deferred}문제는 내일로 미뤘습니다.`].filter(Boolean).join(' ')}</p>` : ''}
     </section>
-    ${stories.length ? (() => { const no = storyNo(cards); const s = stories[no - 1]; return `<a class="daylink" href="#/story${no ? `/${no}` : ''}"><span>📖 미나와 켄 이야기</span><span class="sub num">${no}화 <span lang="ja">${esc(s.title)}</span></span>${ICON.next}</a>`; })() : ''}
-    <a class="daylink" href="#/stats"><span>📊 학습 진척</span><span class="sub num">익힌 단어 보기</span>${ICON.next}</a>
-    <a class="daylink" href="#/days"><span>날짜별 보기</span><span class="sub num">${days.length ? `공부한 날 ${days.length}일` : '오늘 단어 보기'}</span>${ICON.next}</a>
-    <ul class="levels" aria-label="레벨별로 시작한 단어">${[5, 4, 3].map((l) => `<li><b>N${l}</b><span class="track"><i style="width:${(started[l] / total[l]) * 100}%"></i></span><span class="sub num">${started[l]} / ${total[l].toLocaleString()}</span></li>`).join('')}</ul>
-    <p class="foot sub">${settings.script === 'kana' ? '히라가나 중심' : '한자 중심'}으로 보는 중${stale ? ' · <a href="#/settings" style="color:inherit">백업한 지 오래되었습니다</a>' : ''}</p>`;
+    <section class="goal" aria-label="다음 목표">
+      <p><b>다음 목표</b> <span class="num">${g.goal.toLocaleString()}단어</span><span class="sub num">${g.left ? ` · ${g.left}개 남음${g.days ? ` (약 ${g.days}일)` : ''}` : ' · 다 왔습니다'}</span></p>
+      <span class="track"><i style="width:${pct}%"></i></span>
+      <ol class="week" aria-label="이번 주 공부한 날">${week.map((d, i) => `<li class="${d.done ? 'on' : ''} ${d.today ? 'is-today' : ''} ${d.future ? 'later' : ''}"><span>${WEEK[i]}</span><i aria-label="${d.done ? '공부함' : d.future ? '' : '안 함'}"></i></li>`).join('')}</ol>
+    </section>
+    <nav class="links" aria-label="더 보기">
+      <a href="#/stats">📊 학습 진척</a><a href="#/days">📅 날짜별</a><a href="#/story">📖 이야기 목록</a>
+    </nav>
+    ${stale ? '<p class="foot sub"><a href="#/settings" style="color:inherit">백업한 지 오래되었습니다</a></p>' : ''}`;
+
+  app.onclick = async (e) => {
+    if (e.target.closest('[data-uncap]')) { e.preventDefault(); await setMeta('noCap', today); location.hash = '#/learn'; }
+  };
 }
+export function leave() { const a = document.getElementById('app'); if (a) a.onclick = null; }

@@ -2,17 +2,20 @@
 // 학습 순서 15단어마다 한 화. 그 화에서 배우는 단어는 굵게 보이고, 카드 예문도 이 이야기 속 문장이다
 import { words, esc, faces, stories, lines } from '../data.js';
 import { settings, setSetting } from '../state.js';
-import { allCards } from '../db.js';
+import { allCards, getMeta, setMeta } from '../db.js';
+import { dayKey } from '../srs.js';
 import { ICON, WHO, tokensHTML, toast } from '../ui.js';
 import { speakLine, stop, playing } from '../tts.js';
 import { prefetch, lineVoice, urlOf } from '../audio.js';
 
-let app, ep, seq = 0, reading = false;
+let app, ep, seq = 0, reading = false, readToday = false;
 
 export async function enter(el, alive) {
   app = el;
   const no = Number(location.hash.split('/')[2]);
-  const started = new Set((await allCards()).map((c) => c.wid));
+  const [cards, read] = await Promise.all([allCards(), getMeta('storyRead')]);
+  const started = new Set(cards.map((c) => c.wid));
+  readToday = read?.day === dayKey() && read.no === no;
   if (!alive()) return;
   app.className = 'story';
   app.onclick = onClick;
@@ -73,6 +76,7 @@ function showEp(started) {
         ${g.at.map((a) => { const t = lines.get(a.line).tokens.map((x) => x.jp).join(''), k = t.indexOf(a.text);
     return `<button class="gram-ex" data-goto="${a.line}" lang="ja">${esc(t.slice(0, k))}<mark>${esc(a.text)}</mark>${esc(t.slice(k + a.text.length))}</button>`; }).join('')}</div>`).join('')}</div>` : ''}
     <div class="sec"><h2>이 화의 단어</h2><div class="chips">${ep.words.map((id) => words.get(id)).map((w) => `<button class="chip" lang="ja" data-act="open" data-id="${w.id}">${esc(faces(w, settings.script).big)}</button>`).join('')}</div></div>
+    <p class="read-done">${readToday ? '<span class="sub">✓ 오늘 이 화를 읽었습니다</span>' : '<button class="primary" data-do="read">다 읽었어요</button>'}</p>
     <div class="nav eps-nav">
       ${prev ? `<a class="step" href="#/story/${ep.no - 1}">${ICON.back}${ep.no - 1}화</a>` : '<span></span>'}
       ${next ? `<a class="step" href="#/story/${ep.no + 1}">${ep.no + 1}화${ICON.next}</a>` : '<span></span>'}
@@ -130,6 +134,13 @@ async function onClick(e) {
   if (s) return say(s.dataset.say);
   const d = e.target.closest('[data-do]');
   if (d?.dataset.do === 'all') return readAll();
+  if (d?.dataset.do === 'read') {
+    // 홈 '오늘의 길'의 ③단계를 마친다
+    await setMeta('storyRead', { day: dayKey(), no: ep.no });
+    toast('오늘 학습을 마쳤습니다.');
+    location.hash = '#/';
+    return;
+  }
   if (d?.dataset.do === 'kr') {
     await setSetting('storyKr', !settings.storyKr);
     d.setAttribute('aria-pressed', settings.storyKr);

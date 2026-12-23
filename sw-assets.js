@@ -1,5 +1,5 @@
 self.ASSETS = {
- "version": "eb3d571565d0",
+ "version": "8c408581f202",
  "files": [
   "./",
   "index.html",

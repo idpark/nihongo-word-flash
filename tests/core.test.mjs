@@ -207,3 +207,15 @@ test('문제 만들기: 보기 4개, 정답 하나, 같은 보기 없음, 헷갈
   assert.ok(Q.confusables('かさ').includes('がさ'));
   assert.ok(Q.confusables('きょう').includes('きよう'));
 });
+
+test('문법 목록: 레벨 순서, 번호·형태가 겹치지 않음', () => {
+  const G = JSON.parse(readFileSync(new URL('../data/grammar.json', import.meta.url)));
+  assert.ok(G.length >= 300, `${G.length}개`);
+  assert.deepEqual([...new Set(G.map((g) => g.level))], [5, 4, 3]);
+  for (const k of ['id', 'p']) assert.equal(new Set(G.map((g) => g[k])).size, G.length, k);
+  for (const g of G) {
+    assert.match(g.id, new RegExp(`^g${g.level}-\\d{3}$`));
+    assert.ok(g.m && g.note, g.id);
+  }
+  assert.deepEqual(G.map((g) => g.order), G.map((_, i) => i + 1));
+});

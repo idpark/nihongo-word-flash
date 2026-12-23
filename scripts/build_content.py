@@ -7,6 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
+# 문법 목록의 번호 (오늘의 문형이 가리킴)
+GRAMMAR = {l.split(" | ")[0].strip() for l in (ROOT / "content/grammar.txt").read_text("utf8").splitlines() if re.match(r"g[345]-\d{3} \| ", l)}
 PARTICLE = {"は": "~은/는", "が": "~이/가", "を": "~을/를", "に": "~에, ~에게", "で": "~에서, ~(으)로",
             "と": "~와/과", "も": "~도", "の": "~의", "へ": "~(으)로", "から": "~부터, ~에서", "まで": "~까지",
             "か": "~까? (질문)", "よ": "~요 (강조)", "ね": "~네요", "な": "~한 (명사를 꾸밈)"}
@@ -169,9 +171,9 @@ def main():
                 ep = {"no": int(cols[0]), "title": cols[1], "kr": cols[2], "lines": [], "grammar": []}
                 stories.append(ep)
                 continue
-            if line.startswith("+ ") and ep is not None:  # 오늘의 문형
+            if line.startswith("+ ") and ep is not None:  # 오늘의 문형: 형태 | 뜻 | 설명 | 줄:글자 | 문법 번호(content/grammar.txt) 또는 표현
                 cols = [c.strip() for c in line[2:].split(" | ")]
-                if len(cols) != 4 or not all(cols):
+                if len(cols) != 5 or not all(cols):
                     errors.append(f"{where}: 문형 형식 {line}")
                     continue
                 at = []
@@ -182,7 +184,11 @@ def main():
                         errors.append(f"{where}: 문형 위치 {spot} (그 줄에 글자가 그대로 있어야 함)")
                         continue
                     at.append({"line": l["id"], "text": text})
-                ep["grammar"].append({"p": cols[0], "m": cols[1], "note": cols[2], "at": at})
+                gids = [] if cols[4] == "표현" else cols[4].split()
+                for g in gids:
+                    if g not in GRAMMAR:
+                        errors.append(f"{where}: 문법 번호 {g}가 content/grammar.txt에 없음 (문법이 아니면 '표현')")
+                ep["grammar"].append({"p": cols[0], "m": cols[1], "note": cols[2], "at": at, "g": gids})
                 continue
             cols = [c.strip() for c in line[2:].split(" | ")]
             if not line.startswith("- ") or ep is None or len(cols) != 4 or cols[1] not in WHO or not all(cols):

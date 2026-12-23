@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """개발 진척 대시보드(Claude 아티팩트)에 올릴 스냅숏을 만든다.
-사용법: dev_progress.py 출력폴더   → summary.json levels.json features.json episodes.json commits.json"""
+사용법: dev_progress.py 출력폴더   → summary.json levels.json features.json episodes.json commits.json grammar.json"""
 import json, re, subprocess, sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +30,11 @@ summary = [
     {"metric": "자동 테스트", "key": "tests", "value": tests, "total": None, "unit": "개"},
     {"metric": "커밋", "key": "commits", "value": len(log), "total": None, "unit": "개"},
 ]
+# 레벨별 JLPT 문법: 목록(content/grammar.txt) 가운데 오늘의 문형으로 짚은 것
+gram = json.loads((ROOT / "data/grammar.json").read_text("utf8"))
+seen_g = {g for s in stories for x in s["grammar"] for g in x.get("g", [])}
+grammar = [{"level": f"N{l}", "total": sum(g["level"] == l for g in gram),
+            "covered": sum(g["level"] == l and g["id"] in seen_g for g in gram)} for l in (5, 4, 3)]
 levels = [{"level": f"N{l}", "total": sum(e["level"] == l for e in learn),
            "done": sum(e["level"] == l and "ex" in e for e in learn),
            "meanings": sum(e["level"] == l and "m" in e for e in learn)} for l in (5, 4, 3)]
@@ -70,6 +75,6 @@ episodes = [{"no": s["no"], "title": s["title"], "kr": s["kr"], "lines": len(s["
              "news": sum(l["who"] == "news" for l in s["lines"]), "grammar": len(s["grammar"])} for s in stories]
 commits = [dict(zip(("date", "hash", "message"), c.split("\t", 2))) for c in log]
 
-for name, rows in [("summary", summary), ("levels", levels), ("features", features), ("episodes", episodes), ("commits", commits)]:
+for name, rows in [("summary", summary), ("levels", levels), ("grammar", grammar), ("features", features), ("episodes", episodes), ("commits", commits)]:
     (out / f"{name}.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), "utf8")
 print(datetime.now(timezone.utc).isoformat(timespec="seconds"), {r["key"]: r["value"] for r in summary})

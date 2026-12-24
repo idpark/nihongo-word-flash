@@ -6,6 +6,7 @@ import { dayKey, addDays, streak, dueTests } from '../srs.js';
 import { ICON } from '../ui.js';
 import { plan } from '../plan.js';
 import { stages, nextGoal, weekDots, minutes } from '../today.js';
+import { INTRO_V } from './intro.js';
 
 const WEEK = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -18,7 +19,7 @@ function storyOf(cards, fresh, today) {
 export async function enter(app, alive) {
   const today = dayKey();
   const [cards, days, lastBackup, read, intro, log] = await Promise.all([allCards(), studyDays(), getMeta('lastBackup'), getMeta('storyRead'), getMeta('introSeen'), reviewsOn(today)]);
-  if (!intro) { location.replace('#/intro'); return; }
+  if (intro !== INTRO_V) { location.replace('#/intro'); return; } // 안내가 바뀌면 한 번 더 보여 준다
   const p = await plan(cards, today);
   if (!alive()) return;
 
@@ -55,7 +56,6 @@ export async function enter(app, alive) {
   const started = new Set(live.filter((c) => !words.get(c.wid).group).map((c) => c.wid)).size;
   const all = total[5] + total[4] + total[3];
   const g = nextGoal(started, all, settings.newPerDay);
-  const pct = g.goal > g.prev ? ((started - g.prev) / (g.goal - g.prev)) * 100 : 100;
   const week = weekDots(days.concat(studied ? [today] : []), today);
   const stale = days.length >= 7 && (!lastBackup || Date.now() - Date.parse(lastBackup) > 14 * 864e5);
 
@@ -75,8 +75,10 @@ export async function enter(app, alive) {
       ${now && (p.throttled || p.deferred) ? `<p class="sub hint">${[p.throttled && '복습이 많이 밀려 오늘은 새 단어를 3개로 줄였습니다.', p.deferred && `하루 목표 ${settings.dailyMinutes}분에 맞춰 오래 밀린 복습부터 내고, ${p.deferred}문제는 내일로 미뤘습니다.`].filter(Boolean).join(' ')}</p>` : ''}
     </section>
     <section class="goal" aria-label="다음 목표">
-      <p><b>다음 목표</b> <span class="num">${g.goal.toLocaleString()}단어</span><span class="sub num">${g.left ? ` · ${g.left}개 남음${g.days ? ` (약 ${g.days}일)` : ''}` : ' · 다 왔습니다'}</span></p>
-      <span class="track"><i style="width:${pct}%"></i></span>
+      <p><b>내 진도</b> <span class="num">${started.toLocaleString()} / ${all.toLocaleString()}단어</span>
+        <span class="sub num">${g.left ? ` · ${g.goal.toLocaleString()}까지 ${g.left}개` : ' · 완주'}</span></p>
+      ${journeyHTML(started, all)}
+      ${started < all ? `<p class="sub num">지금 속도(하루 ${settings.newPerDay}개)면 완주까지 약 ${Math.ceil((all - started) / Math.max(1, settings.newPerDay))}일</p>` : ''}
       <ol class="week" aria-label="이번 주 공부한 날">${week.map((d, i) => `<li class="${d.done ? 'on' : ''} ${d.today ? 'is-today' : ''} ${d.future ? 'later' : ''}"><span>${WEEK[i]}</span><i aria-label="${d.done ? '공부함' : d.future ? '' : '안 함'}"></i></li>`).join('')}</ol>
     </section>
     <nav class="links" aria-label="더 보기">
@@ -87,5 +89,13 @@ export async function enter(app, alive) {
   app.onclick = async (e) => {
     if (e.target.closest('[data-uncap]')) { e.preventDefault(); await setMeta('noCap', today); location.hash = '#/learn'; }
   };
+}
+// 225일 여정 위의 내 위치: 300 → 1,000 → 2,000 → 전체. 막대는 시작한 단어 수
+function journeyHTML(n, all) {
+  const at = (m) => Math.min(100, (m / all) * 100);
+  return `<div class="journey" role="img" aria-label="전체 ${all}단어 중 ${n}단어">
+    <span class="track"><i style="width:${at(n)}%"></i></span>
+    ${[300, 1000, 2000, all].map((m) => `<span class="mark${n >= m ? ' ok' : ''}${m === all ? ' end' : ''}" style="left:${at(m)}%"><i></i><b class="num">${m === all ? m.toLocaleString() : m >= 1000 ? `${m / 1000}천` : m}</b></span>`).join('')}
+    <span class="me" style="left:${at(n)}%"><b>나</b></span></div>`;
 }
 export function leave() { const a = document.getElementById('app'); if (a) a.onclick = null; }

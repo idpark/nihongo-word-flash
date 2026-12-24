@@ -5,7 +5,8 @@ import { words, esc, faces, stories, lines } from '../data.js';
 import { settings, setSetting } from '../state.js';
 import { allCards, getMeta, setMeta } from '../db.js';
 import { dayKey } from '../srs.js';
-import { ICON, WHO, tokensHTML, toast } from '../ui.js';
+import { ICON, WHO, tokensHTML, toast, readingHTML } from '../ui.js';
+import { readingChoices } from '../quiz.js';
 import { speakLine, stop, playing } from '../tts.js';
 import { prefetch, lineVoice, urlOf } from '../audio.js';
 
@@ -91,7 +92,26 @@ function wholeHTML(mine) {
         ${tokensHTML(l.tokens, { src: `data-s="${l.id}"`, isMe: (t) => mine.has(t.id), kind: (t) => (unknown(t) ? 'unk' : ''), furi, solo: true })}
       </div>`).join('')}
       <div class="gloss" data-gloss aria-live="polite"></div>
-    </div>`;
+    </div>
+    ${step === 1 ? quizHTML() : ''}`;
+}
+
+// ① 뒤 독해 문제(그날): 다 읽고 나서 푸는 JLPT 독해 형식. 이해 확인용이라 기록하지 않는다
+function quizHTML() {
+  const qs = (ep.quiz || []).filter((q) => q.when === 'day');
+  if (!qs.length) return '';
+  return `<div class="sec rqs"><h2>독해 문제</h2><p class="sub">다 읽었으면 풀어 보세요. 틀리면 답이 나온 문장을 표시해 줍니다.</p>
+    ${qs.map((q, i) => readingHTML(q, readingChoices(q), qs.length > 1 ? `問${i + 1}` : '')).join('')}</div>`;
+}
+
+function answer(btn) {
+  const box = btn.closest('.rq'), q = ep.quiz.find((x) => x.id === box.dataset.qid), ok = btn.dataset.ok === 'true';
+  box.querySelectorAll('[data-rq]').forEach((b) => { b.disabled = true; if (b.dataset.ok === 'true') b.classList.add('right'); });
+  if (!ok) btn.classList.add('wrong');
+  box.querySelector('.note').hidden = false;
+  box.querySelector('.note').insertAdjacentHTML('afterbegin', ok ? '⭕ 맞았습니다. ' : '❌ 정답은 초록색 보기입니다. ');
+  app.querySelectorAll('.whole .row').forEach((r) => r.classList.toggle('hint', q.at.includes(r.dataset.line)));
+  if (!ok) app.querySelector(`.whole [data-line="${q.at[0]}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 // ② 한 줄씩: 문장마다 그림·음성·번역·오늘의 문형
@@ -198,6 +218,8 @@ function go(el) {
 }
 
 async function onClick(e) {
+  const rq = e.target.closest('[data-rq]');
+  if (rq) return answer(rq);
   const gt = e.target.closest('[data-gram]');
   if (gt) return go(app.querySelector(`#g-${gt.dataset.gram}`));
   const gx = e.target.closest('[data-goto]');

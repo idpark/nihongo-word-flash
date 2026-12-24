@@ -1,30 +1,33 @@
-// 오늘의 학습: 복습 테스트 → [새 단어 5개 보기 → 바로 테스트]를 반복 → 오늘 틀린 문제 다시 → 결과
+// 오늘의 학습: 복습 테스트(+ 지난 화 독해 1개) → [새 단어 5개 보기 → 바로 테스트]를 반복 → 오늘 틀린 문제 다시 → 결과
 // 테스트는 4지선다로 앱이 채점한다. 설정에서 '스스로 채점'을 켜면 정답을 본 뒤 알았음/몰랐음을 누른다
 import { words, esc, faces, epOf, stories, lines, kanjiFront } from '../data.js';
 import { settings } from '../state.js';
-import { allCards, reviewsOn, saveReview, undoReview, getUser } from '../db.js';
+import { allCards, reviewsOn, saveReview, undoReview, getUser, getMeta, setMeta } from '../db.js';
 import { dayKey, addDays, diffDays, hash, answer, newTests, dueTests } from '../srs.js';
-import { ICON, wordHTML, emojiHTML, exampleHTML, tokensHTML, detailHTML, noteHTML, sayEx, sheeted, WHO, toast } from '../ui.js';
+import { ICON, wordHTML, emojiHTML, exampleHTML, tokensHTML, detailHTML, noteHTML, sayEx, sheeted, WHO, toast, readingHTML } from '../ui.js';
 import { hira } from '../kana.js';
 import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
-import { makeQuestion, KIND, face } from '../quiz.js';
+import { makeQuestion, KIND, face, readingChoices } from '../quiz.js';
 
 const CHUNK = 5; // 한 번에 보는 새 단어 수
-let app, today, cards, all, story, prevLine, queue, later, done, item, q, step, picked, revealed, memo, t0, busy, active = false, seq = 0;
+let app, today, cards, all, story, prevLine, queue, later, done, item, q, step, picked, revealed, memo, t0, busy, active = false, seq = 0, rlog = {}, rq = null;
 
 export async function enter(el, alive) {
   app = el;
   today = dayKey();
   const list = await allCards();
   const p = await plan(list, today);
+  rlog = (await getMeta('reading')) || {};
   if (!alive()) return;
   cards = new Map(list.map((c) => [c.id, c]));
   all = [...words.values()];
   story = [...lines.values()];
   prevLine = new Map(stories.flatMap((ep) => ep.lines.map((l, i) => [l.id, ep.lines[i - 1]])));
   queue = p.due.map((c) => ({ t: 'test', id: c.id }));
+  // 지난 화 독해: 복습 테스트 뒤, 새 단어 앞에 하루 1개
+  queue.push(...p.reading.map((x) => ({ t: 'read', qid: x.q.id, no: x.ep.no })));
   for (let i = 0; i < p.fresh.length; i += CHUNK) {
     const chunk = p.fresh.slice(i, i + CHUNK);
     queue.push(...chunk.map((w) => ({ t: 'see', wid: w.id })));
@@ -39,7 +42,7 @@ export async function enter(el, alive) {
   app.className = 'flash learn';
   app.onclick = onClick;
   await show();
-  prefetch([...new Set(queue.map((x) => x.wid ?? x.id.split(':')[0]))].map((id) => words.get(id)).filter(Boolean));
+  prefetch([...new Set(queue.filter((x) => x.t !== 'read').map((x) => x.wid ?? x.id.split(':')[0]))].map((id) => words.get(id)).filter(Boolean));
 }
 export function leave() {
   active = false;
@@ -54,7 +57,15 @@ async function show() {
   stop();
   if (!queue.length && later.length) { queue = later; later = []; }
   if (!queue.length) return finish();
-  item = queue[0]; picked = null; revealed = false; q = null;
+  item = queue[0]; picked = null; revealed = false; q = null; rq = null;
+  if (item.t === 'read') {
+    const ep = stories.find((s) => s.no === item.no), qz = ep?.quiz.find((x) => x.id === item.qid);
+    if (!qz) { queue.shift(); return show(); }
+    rq = { ep, qz, choices: readingChoices(qz, today), pick: null };
+    renderRead();
+    t0 = performance.now();
+    return;
+  }
   if (item.t === 'see') {
     memo = (await getUser(item.wid)).memo || '';
     if (my !== seq) return;
@@ -109,6 +120,42 @@ function render() {
     <div class="deck"><section class="card quiz" data-word="${w.id}"><span class="kind">${tag} · N${w.level}</span>
       <div class="face">${prompt}<p class="ask">${esc(q.ask)}</p>${revealed ? answerHTML(w, picked && !picked.ok) : ''}</div></section></div>
     <div class="actions">${actions}</div>`;
+}
+
+// 지난 화 독해: 그 화 이야기 전체(번역 없음) → JLPT 독해 형식 질문. 아직 안 배운 말에만 후리가나
+function renderRead() {
+  const { ep, qz, choices, pick } = rq, started = new Set([...cards.values()].map((c) => c.wid));
+  const furi = (t) => !t.id || !started.has(t.id);
+  app.innerHTML = `${bar()}
+    <div class="deck"><section class="card reading"><span class="kind">독해 · ${ep.no}화 <span lang="ja">${esc(ep.title)}</span></span>
+      <p class="sub" style="margin:.2rem 0 .5rem">이야기를 읽고 질문에 답하세요.</p>
+      <div class="ex whole">${ep.lines.map((l) => `
+        <div class="row who-${l.who === 'narr' ? 'narr' : l.who === 'news' ? 'news' : l.who === 'ミナ' ? 'mina' : 'ken'}${pick && !pick.ok && qz.at.includes(l.id) ? ' hint' : ''}" data-line="${l.id}">
+          <span class="who">${l.who === 'narr' ? '' : l.who === 'news' ? '📰' : WHO[l.who]}</span>
+          ${tokensHTML(l.tokens, { src: `data-s="${l.id}"`, furi, solo: true })}
+        </div>`).join('')}
+        <div class="gloss" data-gloss aria-live="polite"></div></div>
+      ${readingHTML(qz, choices)}</section></div>
+    <div class="actions">${pick ? `<button class="primary rate" data-do="next">${pick.ok ? '맞았어요' : '틀렸어요 · 7일 뒤 다시'} · 다음</button>` : ''}</div>`;
+  if (pick) {
+    const box = app.querySelector('.rq');
+    box.querySelectorAll('[data-rq]').forEach((b, i) => { b.disabled = true; if (choices[i].ok) b.classList.add('right'); if (i === pick.i && !pick.ok) b.classList.add('wrong'); });
+    box.querySelector('.note').hidden = false;
+    if (!pick.ok) app.querySelector('.row.hint')?.scrollIntoView({ block: 'center' });
+  }
+}
+
+async function answerRead(i) {
+  if (busy || !rq || rq.pick) return;
+  busy = true;
+  const { qz, choices } = rq, ok = choices[i].ok, ms = Math.round(performance.now() - t0);
+  try {
+    await saveReview([], { day: today, ts: Date.now(), cid: qz.id, wid: '', q: 'reading', kind: 'reading', ok, pick: choices[i].text, ms });
+    rlog = { ...rlog, [qz.id]: { day: today, ok } };
+    await setMeta('reading', rlog);
+    rq.pick = { i, ok };
+    if (active) { renderRead(); app.querySelector('[data-do=next]')?.focus({ preventScroll: true }); }
+  } catch (e) { console.error(e); toast('저장하지 못했습니다. 다시 눌러 주세요.'); } finally { busy = false; }
 }
 
 // 이야기 문장: 문맥 빈칸은 그 단어 자리를 비우고, 표기는 그 자리를 밑줄 친 히라가나로 보여 준다
@@ -201,6 +248,8 @@ function reveal() {
 }
 
 function onClick(e) {
+  const r = e.target.closest('[data-rq]');
+  if (r) return answerRead(+r.dataset.rq);
   const p = e.target.closest('[data-pick]');
   if (p) { const x = q.choices[+p.dataset.pick]; return record(x.ok, x.text, performance.now() - t0); }
   const s = e.target.closest('[data-self]');
@@ -212,6 +261,10 @@ function onKey(e) {
   if (e.target.matches('textarea,input') || document.getElementById('sheet').open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const enter = e.key === 'Enter' || e.key === ' ';
   if (item?.t === 'see') { if (enter && !e.target.closest('button,a,summary')) { e.preventDefault(); seen(); } return; }
+  if (item?.t === 'read') {
+    if (rq?.pick) { if (enter && !e.target.closest('button,a,summary')) { e.preventDefault(); next(); } } else if (rq?.choices[Number(e.key) - 1]) answerRead(Number(e.key) - 1);
+    return;
+  }
   if (!q) return;
   if (picked) { if (enter && !e.target.closest('button,a,summary')) { e.preventDefault(); next(); } return; }
   if (settings.selfGrade) {

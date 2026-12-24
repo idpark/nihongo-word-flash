@@ -1,9 +1,10 @@
 // 오늘 할 일 계산: 테스트할 카드와 새 단어 (홈과 학습 화면이 함께 쓴다)
-import { words, kanjiFront } from './data.js';
+import { words, kanjiFront, stories } from './data.js';
 import { settings } from './state.js';
 import { getMeta, setMeta, reviewsOn } from './db.js';
 import { dueTests, newQuota, pickNew, addDays, TOTAL_GUARD } from './srs.js';
 import { secPerQuestion, newQuestions, reviewBudget, capDue } from './today.js';
+import { dueReading } from './reading.js';
 
 // 최근 7일 기록 (한 문제에 걸린 시간을 어림한다)
 export async function recentReviews(today) {
@@ -38,5 +39,8 @@ export async function plan(cards, today) {
   const keep = new Set([...kept, ...mine].map((c) => c.id));
   const due = all.filter((c) => keep.has(c.id));
 
-  return { due, fresh, sec, deferred: left, throttled, touched: live.some((c) => c.last === today), noMore: pickNew(ws, started, 1).length === 0 };
+  // 지난 화 독해 문제 (하루 1개). 시간 한도와 상관없이 낸다
+  const reading = dueReading(stories, live, (await getMeta('reading')) || {}, today);
+
+  return { due, fresh, sec, reading, deferred: left, throttled, touched: live.some((c) => c.last === today), noMore: pickNew(ws, started, 1).length === 0 };
 }

@@ -87,6 +87,18 @@ export function tokensHTML(T, { src, isMe = () => false, blank = false, kind = (
     ${kanaMode && !solo ? `<div class="orig" lang="ja">${orig}</div>` : ''}`;
 }
 export const WHO = { narr: '해설', ミナ: '미나', ケン: '켄', news: '뉴스' };
+// 독해 문제 글: 한자{읽기} → 한자 중심이면 후리가나, 히라가나 중심이면 읽기만
+export const rubyText = (s) => esc(s).replace(/([一-鿿々〆ヶ]+)\{([^{}]+)\}/g, (_, k, r) => (settings.script === 'kana' ? r : `<ruby>${k}<rt>${r}</rt></ruby>`));
+
+// 독해 문제 한 개. 보기를 누르면 data-act 대신 부르는 쪽이 data-rq 로 채점한다
+export function readingHTML(qz, choices, n = '') {
+  return `<div class="rq" data-qid="${qz.id}">
+    <p class="q" lang="ja">${n ? `<span class="num">${n}</span> ` : ''}${rubyText(qz.q)}</p>
+    <div class="choices">${choices.map((c, i) => `<button class="choice" lang="ja" data-rq="${i}" data-ok="${c.ok}">${rubyText(c.text)}</button>`).join('')}</div>
+    <p class="note sub" hidden>${esc(qz.note)}</p>
+  </div>`;
+}
+
 // blank: 이 단어 자리를 비운 문제용 예문
 export function exampleHTML(w, { blank = false, kr = 'hide' } = {}) {
   const ref = w.ex.ref && lines.get(w.ex.ref);

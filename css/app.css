@@ -228,7 +228,7 @@ dialog .face { padding: .5rem 0 1rem; }
 .story .steps { margin: 0 0 .75rem; }
 .story .steps button { font-size: .9rem; }
 .story .tk.unk { text-decoration-style: dotted; text-decoration-color: var(--sub); }
-.story .ex button.tk:not(.unk):not(.me) { text-decoration: none; }
+.story .ex button.tk:not(.unk):not(.me), .reading .ex button.tk { text-decoration: none; }
 .pre { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .75rem; }
 .pre .chip { cursor: default; display: inline-flex; align-items: center; gap: .3rem; font-size: 1rem; }
 .pre small { font-size: .75rem; color: var(--sub); margin-left: .15rem; }
@@ -242,6 +242,11 @@ dialog .face { padding: .5rem 0 1rem; }
 .whole .phrase { margin: 0 .2em 0 0; }
 .whole .gloss { position: sticky; bottom: 0; background: var(--card); padding: .4rem .3rem .5rem; border-top: 1px solid var(--line); margin-top: .3rem; }
 .whole .gloss:empty { display: none; }
+.whole .row.hint { background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.rqs .rq { margin: .75rem 0 1.25rem; }
+.rq .q { font-size: 1.1rem; line-height: 2; margin: 0 0 .5rem; }
+.rq .choices button { font-size: 1.05rem; line-height: 1.9; }
+.rq .note { margin: .25rem .25rem 0; }
 .eps-nav { display: flex; justify-content: space-between; margin: 1.25rem 0 2rem; }
 .eps-nav .step { display: inline-flex; align-items: center; gap: .3rem; color: inherit; text-decoration: none; }
 .ex .src { font-size: .8rem; }

@@ -24,7 +24,7 @@ export async function enter(app, alive) {
 
   const no = storyOf(cards, p.fresh, today), ep = stories[no - 1];
   const [rev, neu, sto] = stages({ due: p.due, fresh: p.fresh, cards, today, isKanji: kanjiFront, sec: p.sec, storyNo: ep ? no : 0,
-    storyLines: ep?.lines.length || 0, storyRead: read?.day === today && read.no === no, noMore: p.noMore });
+    storyLines: ep?.lines.length || 0, storyRead: read?.day === today && read.no === no, noMore: p.noMore, reading: p.reading.length });
   const studied = days.includes(today) || log.length > 0;
   const dayNo = days.length + (studied ? 0 : 1), run = streak(days, today);
   const steps = [rev, neu, sto], now = steps.find((s) => !s.done);

@@ -247,3 +247,28 @@ test('오늘의 길: 시간 어림, 복습 한도, 다음 목표, 이번 주', a
   assert.deepEqual([r.count, r.done, n.words, n.left, n.count, n.done, s.done], [1, false, 3, 2, 7, false, false]);
   assert.equal(D.stages({ due: [], fresh: [], cards, today: T, isKanji, sec: 6, storyNo: 3, storyLines: 15, storyRead: true, noMore: false }).every((x) => x.done), true);
 });
+
+test('지난 화 독해 문제: 다 배운 날부터 3일·14일 뒤, 틀리면 7일 뒤, 하루 1개', async () => {
+  const R = await import('../js/reading.js');
+  const ep = (no, words) => ({ no, words, quiz: [{ id: `r${no}-1`, when: 'day' }, { id: `r${no}-2`, when: 'later' }, { id: `r${no}-3`, when: 'later' }] });
+  const stories = [ep(1, ['a', 'b']), ep(2, ['c', 'd'])];
+  const cards = [{ wid: 'a', start: '2026-12-01' }, { wid: 'b', start: '2026-12-02' }, { wid: 'c', start: '2026-12-03' }];
+  assert.deepEqual([...R.learnedOn(stories, cards)], [[1, '2026-12-02']]);          // 2화는 d를 아직 안 배움
+  assert.equal(R.dueReading(stories, cards, {}, '2026-12-04').length, 0);              // 3일이 안 됨
+  assert.equal(R.dueReading(stories, cards, {}, '2026-12-05')[0].q.id, 'r1-2');        // 그날 문제는 내지 않음
+  assert.equal(R.dueReading(stories, cards, { 'r1-2': { day: '2026-12-05', ok: true } }, '2026-12-05').length, 0); // 하루 1개
+  assert.equal(R.dueReading(stories, cards, { 'r1-2': { day: '2026-12-05', ok: true } }, '2026-12-16')[0].q.id, 'r1-3'); // 14일 뒤
+  assert.equal(R.dueReading(stories, cards, { 'r1-2': { day: '2026-12-05', ok: false } }, '2026-12-11').length, 0);
+  assert.equal(R.dueReading(stories, cards, { 'r1-2': { day: '2026-12-05', ok: false } }, '2026-12-12')[0].q.id, 'r1-2'); // 틀리면 7일 뒤
+  const real = JSON.parse(readFileSync(new URL('../data/stories.json', import.meta.url)));
+  for (const s of real) for (const q of s.quiz || []) {
+    assert.equal(q.a.length, 4); assert.equal(new Set(q.a).size, 4);
+    assert.ok(q.at.length && q.at.every((id) => s.lines.some((l) => l.id === id)), q.id);
+  }
+  const D = await import('../js/today.js');
+  const [rev] = D.stages({ due: [], fresh: [], cards: [], today: T, isKanji: () => false, sec: 6, storyNo: 0, storyLines: 0, storyRead: false, noMore: true, reading: 1 });
+  assert.equal(rev.count, 1); assert.equal(rev.done, false); assert.equal(rev.sec, D.READ_SEC);
+  const Q = await import('../js/quiz.js');
+  const c = Q.readingChoices(real[0].quiz[0], 'x');
+  assert.equal(c.filter((x) => x.ok).length, 1); assert.equal(c.find((x) => x.ok).text, real[0].quiz[0].a[0]);
+});

@@ -168,7 +168,7 @@ def main():
                     errors.append(f"{where}: 화 머리 형식·번호 {line}")
                     ep = None
                     continue
-                ep = {"no": int(cols[0]), "title": cols[1], "kr": cols[2], "lines": [], "grammar": []}
+                ep = {"no": int(cols[0]), "title": cols[1], "kr": cols[2], "lines": [], "grammar": [], "quiz": []}
                 stories.append(ep)
                 continue
             if line.startswith("+ ") and ep is not None:  # 오늘의 문형: 형태 | 뜻 | 설명 | 줄:글자 | 문법 번호(content/grammar.txt) 또는 표현
@@ -189,6 +189,27 @@ def main():
                     if g not in GRAMMAR:
                         errors.append(f"{where}: 문법 번호 {g}가 content/grammar.txt에 없음 (문법이 아니면 '표현')")
                 ep["grammar"].append({"p": cols[0], "m": cols[1], "note": cols[2], "at": at, "g": gids})
+                continue
+            if line.startswith("? ") and ep is not None:  # 독해: 그날|나중 | 질문 | 정답 | 오답 ×3 | 근거 줄 | 해설
+                cols = [c.strip() for c in line[2:].split(" | ")]
+                if len(cols) != 8 or not all(cols) or cols[0] not in ("그날", "나중"):
+                    errors.append(f"{where}: 독해 형식 {line}")
+                    continue
+                when, q, *choice, spots, note = cols
+                if len(set(choice)) != 4:
+                    errors.append(f"{where}: 독해 보기가 겹침")
+                for text in (q, *choice):
+                    bare = re.sub(r"\{[^{}]+\}", "", text)
+                    if "{" in bare or "}" in bare or re.search(r"(^|[^一-鿿々〆ヶ])\{", text):
+                        errors.append(f"{where}: 후리가나 {{}}는 한자 바로 뒤에: {text}")
+                at = []
+                for n in spots.split():
+                    if not n.isdigit() or not 0 < int(n) <= len(ep["lines"]):
+                        errors.append(f"{where}: 독해 근거 줄 {n}")
+                        continue
+                    at.append(ep["lines"][int(n) - 1]["id"])
+                ep["quiz"].append({"id": f"r{ep['no']:02d}-{len(ep['quiz']) + 1}", "when": "day" if when == "그날" else "later",
+                                   "q": q, "a": choice, "at": at, "note": note})
                 continue
             cols = [c.strip() for c in line[2:].split(" | ")]
             if not line.startswith("- ") or ep is None or len(cols) != 4 or cols[1] not in WHO or not all(cols):

@@ -82,7 +82,7 @@ function tallyHTML(v) {
 }
 
 // 테스트 종류별 정답률. 가장 낮은 것이 지금 약한 부분
-const TEST = { mean: ['뜻', '새 단어 당일, 한글 뜻 고르기'], blank: ['문맥 빈칸', '이야기 문장의 빈칸에 맞는 말'], read: ['한자 읽기', '한자 보고 히라가나 고르기'], write: ['표기', '히라가나를 한자로'], listen: ['듣기', '소리 듣고 단어 고르기'] };
+const TEST = { mean: ['뜻', '새 단어 당일, 한글 뜻 고르기'], blank: ['문맥 빈칸', '이야기 문장의 빈칸에 맞는 말'], read: ['한자 읽기', '한자 보고 히라가나 고르기'], write: ['표기', '히라가나를 한자로'], listen: ['듣기', '소리 듣고 단어 고르기'], reading: ['독해', '지난 화 이야기를 읽고 답하기'] };
 function testsHTML(tests) {
   const keys = Object.keys(TEST).filter((k) => tests[k]?.shown);
   if (!keys.length) return '';

@@ -79,6 +79,22 @@ for key, e in [(e["id"], e) for e in done if "ref" not in e["ex"]] + lines:
 for k, v in emoji.items():
     if len(v) > 1:
         issues.append(f"이모지 겹침 {k} {v}")
+# ⑦ 독해 문제의 후리가나: 한자{읽기}를 분석기 읽기와 대조한다
+for ep in stories:
+    for qz in ep.get("quiz", []):
+        for text in (qz["q"], *qz["a"]):
+            bare = re.sub(r"\{[^{}]+\}", "", text)  # 띄어쓰기는 남겨 분석기가 단어를 붙여 읽지 않게 한다
+            mine = hira(re.sub(r"[一-鿿々〆ヶ]+\{([^{}]+)\}", r"\1", text).replace(" ", ""))
+            # 읽기가 둘인 말(何 なに/なん, 描く かく/えがく)은 둘 다 맞다
+            ALT = {"何": "(?:なに|なん)", "描": "(?:か|えが)"}
+            pat = "".join(ALT.get(m.surface()[:1], re.escape(hira(m.reading_form()))) + (re.escape(hira(m.reading_form()))[2:] if m.surface()[:1] == "描" else "")
+                          if re.search(r"[一-鿿々]", m.surface()) else re.escape(hira(m.surface()))
+                          for m in tok.tokenize(bare, SplitMode.C) if m.surface().strip())
+            theirs = pat.replace("えーあい", "AI")
+            if not re.fullmatch(theirs, mine) and "읽기" not in OK.get(qz["id"], []):
+                issues.append(f"{qz['id']} [독해 읽기] {bare}  작성 {mine} / 분석 {theirs.replace(chr(92), '')}")
+            if re.search(r"[一-鿿々]", re.sub(r"[一-鿿々〆ヶ]+\{[^{}]+\}", "", text)):
+                issues.append(f"{qz['id']} [독해 후리가나 없음] {text}")
 order = json.loads((DATA / "order.json").read_text("utf8"))
 
 # ⑥ 모르는 말: 내용어 가운데 그 화를 읽는 날까지 아직 안 배운 단어장 단어 + 단어장 밖의 말.

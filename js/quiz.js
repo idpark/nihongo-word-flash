@@ -4,7 +4,7 @@ import { hash } from './srs.js';
 import { kanjiFront } from './data.js';
 
 // 0·1단계(새 단어 당일)는 한글 뜻·읽기, 2단계부터는 JLPT 문자·어휘와 같은 일본어 문제(문맥 빈칸·한자 읽기·표기)
-export const KIND = { mean: '뜻', blank: '문맥 빈칸', read: '한자 읽기', write: '표기', listen: '듣기' };
+export const KIND = { mean: '뜻', blank: '문맥 빈칸', read: '한자 읽기', write: '표기', listen: '듣기', reading: '독해' };
 
 // 같은 카드·같은 날에는 같은 보기 순서가 나오게, 카드 id로 씨앗을 정한 난수
 function rng(seed) {
@@ -169,4 +169,9 @@ export function makeQuestion(card, all, today, lines = []) {
     ask = '들리는 단어는?'; prompt = { audio: true };
   }
   return { kind, w, ask, prompt, choices: shuffle(choices, r) };
+}
+
+// 독해 문제(이야기 한 화를 읽고 답하기): 보기 4개를 섞는다. 정답은 원본의 첫 보기
+export function readingChoices(qz, seed = '') {
+  return shuffle(qz.a.map((text, i) => ({ text, ok: i === 0 })), rng(hash(qz.id + seed)));
 }

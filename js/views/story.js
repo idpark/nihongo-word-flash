@@ -1,5 +1,6 @@
 // 미나와 켄 이야기: 화 목록(#/story) → 한 화 읽기(#/story/번호)
 // 학습 순서 15단어마다 한 화. 그 화에서 배우는 단어는 굵게 보이고, 카드 예문도 이 이야기 속 문장이다
+// 한 화는 세 단계로 읽는다: ① 전체 읽기(번역 없이 통째로) → ② 한 줄씩 공부 → ③ 다시 읽기(전체 + 음성)
 import { words, esc, faces, stories, lines } from '../data.js';
 import { settings, setSetting } from '../state.js';
 import { allCards, getMeta, setMeta } from '../db.js';
@@ -8,19 +9,23 @@ import { ICON, WHO, tokensHTML, toast } from '../ui.js';
 import { speakLine, stop, playing } from '../tts.js';
 import { prefetch, lineVoice, urlOf } from '../audio.js';
 
-let app, ep, seq = 0, reading = false, readToday = false;
+let app, ep, seq = 0, reading = false, readToday = false, step = 1, known = new Set(), steps = {};
 
 export async function enter(el, alive) {
   app = el;
   const no = Number(location.hash.split('/')[2]);
-  const [cards, read] = await Promise.all([allCards(), getMeta('storyRead')]);
+  const [cards, read, done] = await Promise.all([allCards(), getMeta('storyRead'), getMeta('storyStep')]);
   const started = new Set(cards.map((c) => c.wid));
   readToday = read?.day === dayKey() && read.no === no;
+  steps = done || {};
   if (!alive()) return;
   app.className = 'story';
   app.onclick = onClick;
   ep = stories.find((s) => s.no === no);
   if (!ep) return showList(started);
+  // 이 화의 단어가 아닌데 이미 시작한 단어 = 아는 말. 처음 여는 화는 ① 전체 읽기부터, 한 번 넘어간 화는 ② 한 줄씩부터
+  known = new Set([...started].filter((id) => !ep.words.includes(id)));
+  step = steps[ep.no] ? 2 : 1;
   showEp(started);
   warm();
 }
@@ -48,23 +53,56 @@ function showList(started) {
   }).join('')}</ul>`;
 }
 
-function showEp(started) {
-  const mine = new Set(ep.words), prev = ep.no > 1, next = ep.no < stories.length;
-  const n = learned(ep, started), grams = (ep.grammar || []).map((g, i) => ({ ...g, i }));
-  app.innerHTML = `
-    <div class="bar"><a class="icon" href="#/story" aria-label="이야기 목록으로" style="color:inherit">${ICON.back}</a>
-      <h1><span class="num">${ep.no}화</span> <span lang="ja">${esc(ep.title)}</span></h1></div>
-    <p class="sub intro">${esc(ep.kr)} · 굵은 글씨가 이 화의 단어입니다${n < ep.words.length ? ` (배운 단어 ${n}/15)` : ''}. 글자를 누르면 뜻이 나오고, 📌는 아래 '오늘의 문형'으로 갑니다.</p>
-    <div class="tools" style="justify-content:flex-start;margin:0 0 1rem">
-      <button class="quiet" data-do="all">▶ 처음부터 듣기</button>
-      <button class="quiet" data-do="kr" aria-pressed="${settings.storyKr}">번역 보기</button>
-    </div>
+// 아직 모르는 말: 단어장에서 아직 안 배운 단어, 단어장 밖의 말. 조사·です·문법 조각·기능어 묶음·이름은 뺀다
+const NAMES = new Set(['ミナ', 'ケン', 'AI']);
+function unknown(t) {
+  if (!t.m || t.pos === 'particle' || t.pos === 'copula' || NAMES.has(t.jp) || '~〜('.includes(t.m[0])) return false;
+  if (!t.id) return true;
+  const w = words.get(t.id);
+  return !w?.group && !ep.words.includes(t.id) && !known.has(t.id);
+}
+const whoClass = (l) => (l.who === 'narr' ? 'narr' : l.who === 'news' ? 'news' : l.who === 'ミナ' ? 'mina' : 'ken');
+
+// 처음 보는 말: 이 화에 가장 자주 나오는 모르는 말 3개
+function firstSeen() {
+  const n = new Map();
+  for (const l of ep.lines) for (const t of l.tokens) if (unknown(t)) {
+    const k = t.base || t.jp, x = n.get(k) || { t, c: 0 };
+    x.c++;
+    n.set(k, x);
+  }
+  return [...n.values()].sort((a, b) => b.c - a.c).slice(0, 3).map((x) => x.t);
+}
+
+function stepsBar() {
+  return `<div class="seg steps" role="group" aria-label="읽기 단계">${['① 전체 읽기', '② 한 줄씩', '③ 다시 읽기'].map((l, i) =>
+    `<button data-do="step" data-n="${i + 1}" aria-pressed="${step === i + 1}">${l}</button>`).join('')}</div>`;
+}
+
+// ①·③ 전체 보기: 화자와 문장만 한 화면에. 한자 중심이면 모르는 말에만 후리가나(설정)
+function wholeHTML(mine) {
+  const furi = settings.storyRuby === 'all' ? () => true : settings.storyRuby === 'none' ? () => false : (t) => mine.has(t.id) || unknown(t);
+  const pre = step === 1 ? firstSeen() : [];
+  return `
+    ${pre.length ? `<div class="pre"><span class="sub">처음 보는 말</span>${pre.map((t) => `<span class="chip" lang="ja">${esc(t.base || t.jp)}${t.kana && !t.base ? `<small>${esc(t.kana)}</small>` : ''} <span class="sub">${esc(t.m)}</span></span>`).join('')}</div>` : ''}
+    <div class="ex whole">${ep.lines.map((l) => `
+      <div class="row who-${whoClass(l)}" data-line="${l.id}">
+        <span class="who">${l.who === 'narr' ? '' : l.who === 'news' ? '📰' : WHO[l.who]}</span>
+        ${tokensHTML(l.tokens, { src: `data-s="${l.id}"`, isMe: (t) => mine.has(t.id), kind: (t) => (unknown(t) ? 'unk' : ''), furi, solo: true })}
+      </div>`).join('')}
+      <div class="gloss" data-gloss aria-live="polite"></div>
+    </div>`;
+}
+
+// ② 한 줄씩: 문장마다 그림·음성·번역·오늘의 문형
+function linesHTML(mine, grams) {
+  return `
     <ol class="panels">${ep.lines.map((l) => `
-      <li class="panel ex who-${l.who === 'narr' ? 'narr' : l.who === 'news' ? 'news' : l.who === 'ミナ' ? 'mina' : 'ken'}" data-line="${l.id}">
+      <li class="panel ex who-${whoClass(l)}" data-line="${l.id}">
         <span class="pic" aria-hidden="true">${esc(l.emoji)}</span>
         <div class="body">
           ${l.who === 'narr' ? '' : `<span class="who">${l.who === 'news' ? '📰 ' : ''}${WHO[l.who]}</span>`}
-          ${tokensHTML(l.tokens, { src: `data-s="${l.id}"`, isMe: (t) => mine.has(t.id) })}
+          ${tokensHTML(l.tokens, { src: `data-s="${l.id}"`, isMe: (t) => mine.has(t.id), kind: (t) => (unknown(t) ? 'unk' : '') })}
           <div class="gloss" data-gloss aria-live="polite"></div>
           <p class="kr" ${settings.storyKr ? '' : 'hidden'}>${esc(l.kr)}</p>
           ${grams.filter((g) => g.at.some((a) => a.line === l.id)).map((g) => `<button class="gram-tag" data-gram="${g.i}">📌 <span lang="ja">${esc(g.p)}</span></button>`).join('')}
@@ -75,12 +113,46 @@ function showEp(started) {
       <div class="gram" id="g-${g.i}"><p><b lang="ja">${esc(g.p)}</b> ${esc(g.m)}</p><p class="sub">${esc(g.note)}</p>
         ${g.at.map((a) => { const t = lines.get(a.line).tokens.map((x) => x.jp).join(''), k = t.indexOf(a.text);
     return `<button class="gram-ex" data-goto="${a.line}" lang="ja">${esc(t.slice(0, k))}<mark>${esc(a.text)}</mark>${esc(t.slice(k + a.text.length))}</button>`; }).join('')}</div>`).join('')}</div>` : ''}
-    <div class="sec"><h2>이 화의 단어</h2><div class="chips">${ep.words.map((id) => words.get(id)).map((w) => `<button class="chip" lang="ja" data-act="open" data-id="${w.id}">${esc(faces(w, settings.script).big)}</button>`).join('')}</div></div>
-    <p class="read-done">${readToday ? '<span class="sub">✓ 오늘 이 화를 읽었습니다</span>' : '<button class="primary" data-do="read">다 읽었어요</button>'}</p>
+    <div class="sec"><h2>이 화의 단어</h2><div class="chips">${ep.words.map((id) => words.get(id)).map((w) => `<button class="chip" lang="ja" data-act="open" data-id="${w.id}">${esc(faces(w, settings.script).big)}</button>`).join('')}</div></div>`;
+}
+
+const INTRO = {
+  1: '번역 없이 처음부터 끝까지 한 번 읽어 보세요. 굵은 글씨는 이 화의 단어, 점선은 아직 안 배운 말입니다(외우지 않아도 됩니다). 글자를 누르면 뜻이 나옵니다.',
+  2: '한 줄씩 듣고, 번역과 단어, 📌 오늘의 문형을 확인하세요.',
+  3: '이제 처음부터 다시 읽어 보세요. 처음보다 잘 읽히나요? ▶ 를 누르면 끝까지 읽어 줍니다.',
+};
+
+function showEp(started) {
+  const mine = new Set(ep.words), prev = ep.no > 1, next = ep.no < stories.length;
+  const n = learned(ep, started), grams = (ep.grammar || []).map((g, i) => ({ ...g, i }));
+  const end = step === 1 ? '<button class="primary" data-do="step" data-n="2">② 한 줄씩 공부하기</button>'
+    : step === 2 ? '<button class="primary" data-do="step" data-n="3">③ 다시 읽기</button>'
+      : readToday ? '<span class="sub">✓ 오늘 이 화를 읽었습니다</span>' : '<button class="primary" data-do="read">다 읽었어요</button>';
+  app.innerHTML = `
+    <div class="bar"><a class="icon" href="#/story" aria-label="이야기 목록으로" style="color:inherit">${ICON.back}</a>
+      <h1><span class="num">${ep.no}화</span> <span lang="ja">${esc(ep.title)}</span></h1></div>
+    ${stepsBar()}
+    <p class="sub intro">${esc(ep.kr)}${n < ep.words.length ? ` · 배운 단어 ${n}/15` : ''}. ${INTRO[step]}</p>
+    ${step === 1 ? '' : `<div class="tools" style="justify-content:flex-start;margin:0 0 1rem">
+      <button class="quiet" data-do="all">▶ 처음부터 듣기</button>
+      ${step === 2 ? `<button class="quiet" data-do="kr" aria-pressed="${settings.storyKr}">번역 보기</button>` : ''}
+    </div>`}
+    ${step === 2 ? linesHTML(mine, grams) : wholeHTML(mine)}
+    <p class="read-done">${end}</p>
     <div class="nav eps-nav">
       ${prev ? `<a class="step" href="#/story/${ep.no - 1}">${ICON.back}${ep.no - 1}화</a>` : '<span></span>'}
       ${next ? `<a class="step" href="#/story/${ep.no + 1}">${ep.no + 1}화${ICON.next}</a>` : '<span></span>'}
     </div>`;
+  app._started = started;
+}
+
+async function setStep(n) {
+  reading = false;
+  stop();
+  step = n;
+  if (n > 1 && !steps[ep.no]) { steps = { ...steps, [ep.no]: 1 }; setMeta('storyStep', steps).catch(() => {}); }
+  showEp(app._started);
+  window.scrollTo({ top: 0 });
 }
 
 // 이 화의 음성을 미리 받아 둔다 (문장 음성 + 이 화 단어의 발음)
@@ -90,7 +162,7 @@ function warm() {
 }
 
 function mark(id) {
-  app.querySelectorAll('.panel').forEach((p) => p.classList.toggle('on', p.dataset.line === id));
+  app.querySelectorAll('[data-line]').forEach((p) => p.classList.toggle('on', p.dataset.line === id));
 }
 
 async function say(id) {
@@ -134,6 +206,7 @@ async function onClick(e) {
   if (s) return say(s.dataset.say);
   const d = e.target.closest('[data-do]');
   if (d?.dataset.do === 'all') return readAll();
+  if (d?.dataset.do === 'step') return setStep(Number(d.dataset.n));
   if (d?.dataset.do === 'read') {
     // 홈 '오늘의 길'의 ③단계를 마친다
     await setMeta('storyRead', { day: dayKey(), no: ep.no });

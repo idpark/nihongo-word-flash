@@ -224,6 +224,24 @@ dialog .face { padding: .5rem 0 1rem; }
 .panel .gloss { min-height: 0; }
 .panel .kr { font-size: .9rem; color: var(--sub); }
 .panel .say { align-self: center; }
+/* 이야기 읽기 단계: ① 전체 → ② 한 줄씩 → ③ 다시 읽기 */
+.story .steps { margin: 0 0 .75rem; }
+.story .steps button { font-size: .9rem; }
+.story .tk.unk { text-decoration-style: dotted; text-decoration-color: var(--sub); }
+.story .ex button.tk:not(.unk):not(.me) { text-decoration: none; }
+.pre { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .75rem; }
+.pre .chip { cursor: default; display: inline-flex; align-items: center; gap: .3rem; font-size: 1rem; }
+.pre small { font-size: .75rem; color: var(--sub); margin-left: .15rem; }
+.whole { background: var(--card); border-radius: .9rem; padding: .6rem .5rem .2rem; }
+.whole .row { display: grid; grid-template-columns: 2.4rem 1fr; gap: .35rem; align-items: baseline; padding: .1rem .3rem; border-radius: .5rem; }
+.whole .row.on { background: var(--fill); }
+.whole .who { font-size: .78rem; font-weight: 700; color: var(--sub); text-align: right; }
+.whole .who-mina .who { color: #d9468b; }
+.whole .who-ken .who { color: var(--blue); }
+.whole .line { font-size: 1.2rem; line-height: 2.05; }
+.whole .phrase { margin: 0 .2em 0 0; }
+.whole .gloss { position: sticky; bottom: 0; background: var(--card); padding: .4rem .3rem .5rem; border-top: 1px solid var(--line); margin-top: .3rem; }
+.whole .gloss:empty { display: none; }
 .eps-nav { display: flex; justify-content: space-between; margin: 1.25rem 0 2rem; }
 .eps-nav .step { display: inline-flex; align-items: center; gap: .3rem; color: inherit; text-decoration: none; }
 .ex .src { font-size: .8rem; }

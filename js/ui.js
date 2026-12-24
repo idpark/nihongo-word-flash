@@ -67,14 +67,16 @@ export function accentHTML(w) {
 const PUNCT = /^[、。？！]$/;
 const attach = (t) => PUNCT.test(t.jp) || t.pos === 'particle' || t.pos === 'copula';
 // 토큰 줄. src 는 누른 토큰을 찾을 곳(data-w="단어" 또는 data-s="이야기 문장"), isMe 는 굵게 보일 토큰
-export function tokensHTML(T, { src, isMe = () => false, blank = false }) {
+// kind: 토큰에 더할 class (이야기의 'unk' 등), furi: 한자 중심일 때 이 토큰에 후리가나를 달지, solo: 히라가나 중심에서 원문 줄을 빼기
+export function tokensHTML(T, { src, isMe = () => false, blank = false, kind = () => '', furi = () => true, solo = false }) {
   const kanaMode = settings.script === 'kana';
   const cell = (t, i, body) => {
     if (blank && isMe(t)) return '<span class="gap" role="img" aria-label="빈칸"></span>';
     if (PUNCT.test(t.jp)) return esc(t.jp);
-    return `<button class="tk${isMe(t) ? ' me' : ''}" data-act="token" ${src} data-i="${i}" aria-pressed="false">${body}</button>`;
+    const k = kind(t);
+    return `<button class="tk${isMe(t) ? ' me' : ''}${k ? ` ${k}` : ''}" data-act="token" ${src} data-i="${i}" aria-pressed="false">${body}</button>`;
   };
-  const ruby = (t) => (t.ruby ? t.ruby.map((p) => (Array.isArray(p) ? `<ruby>${esc(p[0])}<rt>${esc(p[1])}</rt></ruby>` : esc(p))).join('') : esc(t.jp));
+  const ruby = (t) => (t.ruby && furi(t) ? t.ruby.map((p) => (Array.isArray(p) ? `<ruby>${esc(p[0])}<rt>${esc(p[1])}</rt></ruby>` : esc(p))).join('') : esc(t.jp));
   const phrases = [];
   T.forEach((t, i) => {
     const html = cell(t, i, kanaMode ? esc(t.kana ? hira(t.kana) : t.jp) : ruby(t));
@@ -82,7 +84,7 @@ export function tokensHTML(T, { src, isMe = () => false, blank = false }) {
   });
   const orig = T.map((t) => (blank && isMe(t) ? '＿＿' : esc(t.jp))).join('');
   return `<div class="line" lang="ja">${phrases.map((p) => `<span class="phrase">${p}</span>`).join('')}</div>
-    ${kanaMode ? `<div class="orig" lang="ja">${orig}</div>` : ''}`;
+    ${kanaMode && !solo ? `<div class="orig" lang="ja">${orig}</div>` : ''}`;
 }
 export const WHO = { narr: '해설', ミナ: '미나', ケン: '켄', news: '뉴스' };
 // blank: 이 단어 자리를 비운 문제용 예문

@@ -20,6 +20,7 @@ export async function enter(app, alive) {
       <label><span>하루 새 단어<span class="sub">한 단어마다 뜻·읽기·듣기 테스트가 생깁니다</span></span><input type="range" min="5" max="30" step="1" value="${settings.newPerDay}" data-k="newPerDay"><output class="num">${settings.newPerDay}</output></label>
       <label><span>하루 목표 시간<span class="sub">넘치는 복습은 오래 밀린 것부터 내고 나머지는 다음 날로 미룹니다</span></span><select data-k="dailyMinutes" data-num>${[[10, '10분'], [15, '15분'], [20, '20분'], [30, '30분'], [0, '제한 없음']].map(([v, l]) => `<option value="${v}" ${settings.dailyMinutes === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label><span>문자 표시<span class="sub">크게 보여 줄 글자</span></span><select data-k="script"><option value="kana" ${settings.script === 'kana' ? 'selected' : ''}>히라가나 중심</option><option value="kanji" ${settings.script === 'kanji' ? 'selected' : ''}>한자 중심</option></select></label>
+      <label><span>이야기 후리가나<span class="sub">한자 중심일 때 이야기 전체 읽기에서 한자 위에 다는 읽기</span></span><select data-k="storyRuby">${[['new', '모르는 말만'], ['all', '모두'], ['none', '없음']].map(([v, l]) => `<option value="${v}" ${settings.storyRuby === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${check('selfGrade', '스스로 채점', '4지선다 대신 정답을 보고 알았음·몰랐음을 누릅니다')}
       ${check('romaji', '로마자 보기', '히라가나에 익숙해지면 끄세요')}
       ${check('accent', '악센트 보기', '높낮이와 박자 악보')}

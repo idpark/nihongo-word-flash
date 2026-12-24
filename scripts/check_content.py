@@ -2,6 +2,7 @@
 """예문 검수 (Sudachi 형태소 분석기 필요: .venv/bin/python scripts/check_content.py)
 ① 손으로 쓴 읽기가 분석기의 읽기와 같은가  ② 활용형의 기본형이 맞는가
 ③ 문법이 〜です/〜ます 수준인가  ④ 어절 수  ⑤ 이모지가 겹치지 않는가
+⑥ 이야기를 읽을 때 아직 모르는 말 비율 (41화부터 25% 이하, 단어장 밖의 말 3개 이하)
 분석기가 틀린 것으로 사람이 확인한 항목은 OK 에 적는다."""
 import json, re, sys, unicodedata
 from collections import defaultdict
@@ -79,7 +80,64 @@ for k, v in emoji.items():
     if len(v) > 1:
         issues.append(f"이모지 겹침 {k} {v}")
 order = json.loads((DATA / "order.json").read_text("utf8"))
+
+# ⑥ 모르는 말: 내용어 가운데 그 화를 읽는 날까지 아직 안 배운 단어장 단어 + 단어장 밖의 말.
+# 기능어 묶음·조사·です/だ·인물 이름, 뜻이 '~'나 '('로 시작하는 문법 조각(~만, ~씨, (정중))은 아는 말로 친다. 40화까지는 규칙 전에 써서 값만 보여 준다.
+LEGACY, MAX_NEW, MAX_OUT = 40, 0.25, 3
+KNOWN = {"です", "だ", "でした", "ミナ", "ケン", "AI"}
+day = {w: i // 15 + 1 for i, w in enumerate(order)}
+
+
+listed = {}
+for e in words.values():
+    for k in {e["w"], e["r"], e["w"].removesuffix("する")}:
+        listed.setdefault(k, []).append(e)
+
+
+def unknown(ep):
+    total, new, out, missed = 0, 0, set(), set()
+    for l in ep["lines"]:
+        for t in l["tokens"]:
+            if not t.get("m") or t.get("pos") in ("particle", "copula") or t.get("base", t["jp"]) in KNOWN \
+                    or t["m"][:1] in "~〜(":
+                continue
+            if not t.get("id"):
+                k = t.get("base", t["jp"])
+                hit = listed.get(k, [])
+                if hit and all("group" in e for e in hit):  # 기능어 묶음(そして, だから)은 아는 말
+                    continue
+                total += 1
+                new += 1
+                out.add(k)
+                if any("group" not in e for e in hit):
+                    missed.add(k)
+                continue
+            total += 1
+            if day.get(t["id"], 0) > ep["no"]:
+                new += 1
+    return new / max(total, 1), out - missed, missed
+
+
+rates, missed_old = [], 0
+for ep in stories:
+    rate, out, missed = unknown(ep)
+    rates.append(rate)
+    key = f"e{ep['no']:02d}"
+    if ep["no"] <= LEGACY:
+        missed_old += len(missed)
+        continue
+    if missed:  # 단어장에 있는 말을 '!'로 쓰면 학습 순서·앞당기기에서 빠진다
+        issues.append(f"{ep['no']}화 [단어장에 있음] {' '.join(sorted(missed))}: '!' 대신 단어 번호로 잇기")
+    if rate > MAX_NEW and "모르는 말" not in OK.get(key, []):
+        issues.append(f"{ep['no']}화 [모르는 말] {rate:.0%} (기준 {MAX_NEW:.0%} 이하)")
+    if len(out) > MAX_OUT and "단어장 밖" not in OK.get(key, []):
+        issues.append(f"{ep['no']}화 [단어장 밖] {len(out)}개 {' '.join(sorted(out))} (기준 {MAX_OUT}개 이하)")
 n = next((i for i, w in enumerate(order) if "ex" not in words[w]), len(order))
 print("\n".join(issues) or "문제 없음")
+if rates:
+    old, new = rates[:LEGACY], rates[LEGACY:]
+    print(f"모르는 말 평균: 1~{min(LEGACY, len(rates))}화 {sum(old) / len(old):.0%}"
+          + (f" (단어장에 있는데 '!'로 쓴 말 {missed_old}개)" if missed_old else "")
+          + (f" · {LEGACY + 1}~{len(rates)}화 {sum(new) / len(new):.0%} (가장 높은 화 {max(new):.0%})" if new else ""))
 print(f"검수 {len(done)}단어 · 문제 {len(issues)}건 · 학습 순서 앞에서부터 {n}단어({n // 15}일치) 완성")
 sys.exit(bool(issues))

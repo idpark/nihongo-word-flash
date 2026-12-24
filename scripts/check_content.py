@@ -103,8 +103,9 @@ def unknown(ep):
                 continue
             if not t.get("id"):
                 k = t.get("base", t["jp"])
-                hit = listed.get(k, [])
-                if hit and all("group" in e for e in hit):  # 기능어 묶음(そして, だから)은 아는 말
+                hit = [e for e in listed.get(k, []) if not t.get("kana") or hira(t["kana"]) in
+                       {hira(e["r"]), hira(e["r"]).removesuffix("する"), *map(hira, e.get("altR", []))}]
+                if any("group" in e for e in hit):  # 기능어 묶음(そして, だから, ある)은 아는 말
                     continue
                 total += 1
                 new += 1

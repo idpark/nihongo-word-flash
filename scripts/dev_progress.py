@@ -19,7 +19,7 @@ log = subprocess.run(["git", "log", "--format=%ad\t%h\t%s", "--date=short"], cwd
 
 EP_TOTAL = -(-len(learn) // 15)
 # 음성 비용: 일레븐랩스 사용 기록에서 합친 값(대략). 150단어(10화)마다 약 $0.3
-COST = 1.0
+COST = 1.3
 summary = [
     {"metric": "완성 단어", "key": "words", "value": sum("ex" in e for e in learn), "total": len(learn), "unit": "개"},
     {"metric": "한국어 뜻", "key": "meanings", "value": sum("m" in e for e in learn), "total": len(learn), "unit": "개"},
@@ -56,7 +56,7 @@ F = [
     ("추가", "오늘의 문형", "done", ""),
     ("추가", "보기 → 바로 테스트 (4지선다 자동 채점, 단계 사다리)", "done", "기존 카드 자동으로 옮기고 백업, 스스로 채점 옵션"),
     ("추가", "JLPT 형식 매일 테스트 (문맥 빈칸·한자 읽기·표기)", "done", "2단계부터, '이것도 답' 표시"),
-    ("추가", "JLPT N5~N3 문법 목록과 오늘의 문형 번호", "done", "317개, 30화까지 56개 짚음"),
+    ("추가", "JLPT N5~N3 문법 목록과 오늘의 문형 번호", "done", "317개, 40화까지 82개 짚음"),
     ("추가", "홈 화면 오늘의 길 (복습 → 새 단어 → 이야기)", "done", "하루 목표 시간, 처음 안내"),
     ("Phase 2", "나만의 연상 메모", "done", ""),
     ("Phase 2", "카드 편집 (예문 바꾸기, 카드 종류 켜고 끄기)", "todo", ""),

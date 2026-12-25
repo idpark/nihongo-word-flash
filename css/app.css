@@ -140,6 +140,11 @@ button:disabled { opacity: .35; cursor: default; }
 .ends { display: grid; gap: .6rem; margin-top: 1.25rem; }
 .ends a { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .ends a.quiet { color: inherit; }
+.coach { margin: .9rem 0; padding: .8rem 1rem; border-radius: .8rem; background: var(--fill); font-weight: 600; }
+.coach b { font-size: 1.25rem; font-weight: 400; }
+.coach .sub { font-weight: 400; }
+.rest .coach { margin: 0; }
+.comfort { margin-bottom: .5rem; }
 .rest .card { display: grid; gap: .8rem; }
 .stop { margin-top: .6rem; display: flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
 .kind { position: absolute; right: 1.1rem; top: .95rem; color: var(--sub); font-size: .85rem; }

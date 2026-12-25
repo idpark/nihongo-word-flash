@@ -27,6 +27,14 @@ export function makeSet({ today, n, cards, log, fresh, reading, sec, isKanji }) 
   const review = [...pick].sort((a, b) => hash(a + today) - hash(b + today));
   return { day: today, n, review, reading: read, fresh: words.map((w) => w.id), carry };
 }
+// 오랜만에 온 날의 첫 세트: 새 단어 없이, 가장 잘 알던 단어 5개로 몸 풀기
+export const WARM = 5;
+export function makeWarm({ today, cards }) {
+  const seen = new Set();
+  const review = cards.filter((c) => c.due <= today && c.step >= 2).sort((a, b) => b.step - a.step || a.lapses - b.lapses || hash(a.id + today) - hash(b.id + today))
+    .filter((c) => !seen.has(c.wid) && seen.add(c.wid)).slice(0, WARM).map((c) => c.id);
+  return { day: today, n: 1, warm: true, review, reading: [], fresh: [], carry: [] };
+}
 export const isEmpty = (s) => !(s.review.length + s.reading.length + s.fresh.length + s.carry.length);
 
 // 지금 어디까지 했나. 단계마다 total은 도중에 늘지 않고, 틀린 문제는 마무리 확인에서만 다시 낸다

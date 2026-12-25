@@ -37,6 +37,11 @@ export async function enter(app, alive) {
     sub = `${got}. 오늘은 이것으로 충분해요.`;
     main = story ? big(`#/story/${unread.no}`, story) : '';
     more = p.canMore ? small('#/learn/more', '조금 더 하기') : '';
+  } else if (p.canMore && p.session.warm) {
+    title = '다시 와서 반가워요';
+    sub = `아는 단어 ${p.session.review.length}개로 가볍게 몸부터 풀까요? 배운 것은 모두 그대로 있어요.`;
+    main = big('#/learn', '가볍게 시작하기');
+    if (story) more = small(`#/story/${unread.no}`, story);
   } else if (p.canMore) {
     title = '3분만 해 볼까요?';
     sub = `${p.session.review.length ? `짧은 복습${n ? `과 새 단어 ${n}개` : ''}예요` : n ? `새 단어 ${n}개예요` : '배우던 단어를 마저 확인해요'}. 이것만 해도 오늘은 충분해요.`;

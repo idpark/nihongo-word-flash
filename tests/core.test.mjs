@@ -311,3 +311,34 @@ test('이어서 하기: 어디서 나갔다 와도 순서와 숫자가 같고, �
   const review = a.seq.filter((x) => x.includes('review'));
   assert.equal(new Set(review.map((x) => x.split(':')[1])).size, review.length); // 틀린 복습은 복습에서 다시 나오지 않는다
 });
+
+test('코치의 한마디: 기록에 근거가 있을 때만, 좋은 것부터', async () => {
+  const C = await import('../js/coach.js');
+  const r = (cid, day, ok, o = {}) => ({ cid, wid: cid.split(':')[0], day, ok, prev: 3, step: ok ? 4 : 1, ...o });
+  const A = (n) => S.addDays(T, -n), cards = new Map();
+  const today = [r('a:mean', T, true), r('b:mean', T, true), r('c:mean', T, false), r('d:mean', T, true)];
+  const history = [r('a:mean', A(9), false), r('a:mean', A(9), true), r('a:mean', A(3), false), r('a:mean', A(3), true), r('b:mean', A(14), true), r('c:mean', A(2), false), r('d:mean', A(1), false), ...today];
+  const ps = C.praises({ tries: today, history, cards: new Map([['b:mean', { step: 4 }], ['b:read', { step: 2 }]]), today: T });
+  assert.deepEqual(ps.map((x) => x.key), ['back:a', 'back:d', 'long:b']); // 단어마다 하나씩
+  assert.match(ps[0].text, /2번/); assert.match(ps[1].text, /^어제/); assert.match(ps[2].text, /^14일 만에/);
+  const mixed = C.praises({ tries: [r('b:mean', T, true, { step: 3 })], history: [r('b:mean', A(14), true), r('b:read', A(2), true)], cards, today: T });
+  assert.deepEqual(mixed, []); // 그사이 다른 문제로 봤으면 '오랜만'이 아니다
+  assert.ok(!ps.some((x) => x.wid === 'c')); // 오늘 틀린 단어는 칭찬하지 않는다
+  // 뜻·읽기가 모두 올라야 익힌 단어
+  const one = [r('b:mean', T, true)], look = (read) => C.praises({ tries: one, history: one, cards: new Map([['b:mean', { step: 4 }], ['b:read', { step: read }]]), today: T }).map((x) => x.key);
+  assert.deepEqual([look(4), look(3)], [['learned:b'], []]);
+  // 근거가 없으면 말이 없다
+  assert.deepEqual(C.praises({ tries: [r('z:mean', T, true, { prev: 2, step: 3 })], history: [], cards, today: T }), []);
+  // 첫 답만 센다. 다시 맞힌 것은 '한 번에'가 아니다
+  const tries = C.firstTries([r('x:mean', T, false), r('x:mean', T, true)], ['x:mean', 'y:mean']);
+  assert.deepEqual([tries.length, tries[0].ok], [1, false]);
+  assert.match(C.result([1, 1, 0].map((ok) => ({ ok: !!ok })), { stage: 'review' }), /3문제 중 2문제/);
+  assert.doesNotMatch(C.result([1, 0, 0].map((ok) => ({ ok: !!ok })), { stage: 'review' }), /1문제/);
+  const m = (words, added, days, firstToday = true) => C.milestones({ words, added, marks: [50, 100], days, firstToday }).map((x) => x.key);
+  assert.deepEqual([m(51, 3, 7), m(53, 3, 8), m(50, 0, 7, false)], [['words:50', 'days:7'], [], []]);
+  // 오랜만: 3일 이상. 처음이거나 오늘 했으면 아님
+  assert.deepEqual([C.backAfter([], T), C.backAfter([A(2)], T), C.backAfter([A(9), A(3)], T), C.backAfter([A(9), T], T)], [0, 0, 3, 0]);
+  const { makeWarm } = await import('../js/session.js');
+  const w = makeWarm({ today: T, cards: Array.from({ length: 12 }, (_, i) => ({ id: `k${i >> 1}:${i % 2 ? 'read' : 'mean'}`, wid: `k${i >> 1}`, due: A(1), step: 1 + (i >> 1), lapses: 0 })) });
+  assert.deepEqual([w.review.length, w.fresh, w.review.some((id) => id.startsWith('k0'))], [5, [], false]); // 0·1단계는 몸 풀기에 내지 않는다
+});

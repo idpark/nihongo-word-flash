@@ -1,11 +1,12 @@
 // 지금 할 한 세트와 이야기 상태를 계산한다 (홈·학습·날짜별 화면이 함께 쓴다)
 import { words, kanjiFront, stories } from './data.js';
 import { settings } from './state.js';
-import { getMeta, setMeta, reviewsOn } from './db.js';
+import { getMeta, setMeta, reviewsOn, studyDays } from './db.js';
 import { newQuota, pickNew, addDays, TESTS } from './srs.js';
 import { secPerQuestion } from './today.js';
 import { dueReading, storyState, seedDone } from './reading.js';
-import { makeSet, isEmpty, progress } from './session.js';
+import { makeSet, makeWarm, isEmpty, progress } from './session.js';
+import { backAfter } from './coach.js';
 
 // 최근 7일 기록 (한 문제에 걸린 시간을 어림한다)
 export async function recentReviews(today) {
@@ -38,7 +39,9 @@ export async function plan(cards, today, { start = false, more = false } = {}) {
   const look = (s) => progress(s, { cards: byId, log, words, isKanji: kanjiFront });
 
   const saved = await getMeta('session'), mine = saved?.day === today && saved.carry ? saved : null; // carry가 없으면 예전 방식의 목록
+  const back = mine || log.length ? 0 : backAfter(await studyDays(), today); // 며칠 만에 왔나 (아니면 0)
   const make = async () => {
+    if (back) { const warm = makeWarm({ today, cards: live }); if (!isEmpty(warm)) return warm; }
     const started = new Set(live.map((c) => c.wid));
     return makeSet({ today, n: (mine?.n || 0) + 1, cards: live, log, sec: secPerQuestion(recent), isKanji: kanjiFront,
       fresh: freshWords(started, newQuota({ limit: settings.newPerDay, cards: live, today })),
@@ -53,7 +56,7 @@ export async function plan(cards, today, { start = false, more = false } = {}) {
   }
   const state = !mine && !start ? 'none' : st.now ? 'doing' : 'done';
   const done = await storyDone(live, today);
-  return { session, st, log, state, sets: mine ? mine.n - (look(mine).now ? 1 : 0) : 0, canMore: next ? !isEmpty(next) : true,
+  return { session, st, log, state, back, sets: mine ? mine.n - (look(mine).now ? 1 : 0) : 0, canMore: next ? !isEmpty(next) : true,
     fresh: session.fresh.filter((id) => words.has(id) && !byId.has(`${id}:mean`)).map((id) => words.get(id)),
     done, story: storyState(stories, live, done) };
 }

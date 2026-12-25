@@ -1,50 +1,47 @@
-// 오늘의 학습: 복습 테스트(+ 지난 화 독해 1개) → [새 단어 5개 보기 → 바로 테스트]를 반복 → 오늘 틀린 문제 다시 → 결과
+// 오늘의 학습: 복습(+ 지난 화 독해 1개) → 새 단어 [5개 보기 → 바로 테스트]를 반복 → 마무리 확인 → 결과
+// 다음 문제는 늘 session.js progress()가 정한다. 나갔다 와도 같은 자리에서 이어진다
 // 테스트는 4지선다로 앱이 채점한다. 설정에서 '스스로 채점'을 켜면 정답을 본 뒤 알았음/몰랐음을 누른다
 import { words, esc, faces, epOf, stories, lines, kanjiFront } from '../data.js';
 import { settings } from '../state.js';
-import { allCards, reviewsOn, saveReview, undoReview, getUser, getMeta, setMeta } from '../db.js';
-import { dayKey, addDays, diffDays, hash, answer, newTests, dueTests } from '../srs.js';
-import { ICON, wordHTML, emojiHTML, exampleHTML, tokensHTML, detailHTML, noteHTML, sayEx, sheeted, WHO, toast, readingHTML } from '../ui.js';
+import { allCards, saveReview, undoReview, getUser, getMeta, setMeta } from '../db.js';
+import { dayKey, addDays, diffDays, answer, newTests, dueTests } from '../srs.js';
+import { ICON, wordHTML, emojiHTML, exampleHTML, tokensHTML, detailHTML, noteHTML, sayEx, sheeted, WHO, toast, clearToast, readingHTML } from '../ui.js';
 import { hira } from '../kana.js';
 import { speakWord, stop } from '../tts.js';
 import { prefetch } from '../audio.js';
 import { plan } from '../plan.js';
 import { makeQuestion, KIND, face, readingChoices } from '../quiz.js';
+import { progress } from '../session.js';
 
-const CHUNK = 5; // 한 번에 보는 새 단어 수
-let app, today, cards, all, story, prevLine, queue, later, done, item, q, step, picked, revealed, memo, t0, busy, active = false, seq = 0, rlog = {}, rq = null;
+const NAME = { review: '복습', new: '새 단어', final: '마무리 확인' };
+let app, today, cards, log, session, all, story, prevLine, st, cur, last, item, q, step, picked, revealed, memo, t0, busy, active = false, seq = 0, rlog = {}, rq = null, worked = false;
 
 export async function enter(el, alive) {
   app = el;
   today = dayKey();
   const list = await allCards();
-  const p = await plan(list, today);
+  const p = await plan(list, today, { start: true });
   rlog = (await getMeta('reading')) || {};
   if (!alive()) return;
   cards = new Map(list.map((c) => [c.id, c]));
+  session = p.session;
+  log = p.log;
   all = [...words.values()];
   story = [...lines.values()];
   prevLine = new Map(stories.flatMap((ep) => ep.lines.map((l, i) => [l.id, ep.lines[i - 1]])));
-  queue = p.due.map((c) => ({ t: 'test', id: c.id }));
-  // 지난 화 독해: 복습 테스트 뒤, 새 단어 앞에 하루 1개
-  queue.push(...p.reading.map((x) => ({ t: 'read', qid: x.q.id, no: x.ep.no })));
-  for (let i = 0; i < p.fresh.length; i += CHUNK) {
-    const chunk = p.fresh.slice(i, i + CHUNK);
-    queue.push(...chunk.map((w) => ({ t: 'see', wid: w.id })));
-    const ids = chunk.flatMap((w) => newTests(w, today, kanjiFront(w)).filter((c) => c.due === today).map((c) => c.id));
-    queue.push(...ids.sort((a, b) => hash(a + today) - hash(b + today)).map((id) => ({ t: 'test', id })));
-  }
-  later = [];
-  done = 0;
-  busy = false;
+  last = null;
+  busy = worked = false;
+  clearToast();
   active = true;
   document.addEventListener('keydown', onKey);
   app.className = 'flash learn';
   app.onclick = onClick;
   await show();
-  prefetch([...new Set(queue.filter((x) => x.t !== 'read').map((x) => x.wid ?? x.id.split(':')[0]))].map((id) => words.get(id)).filter(Boolean));
+  const rest = [p.st.review, ...p.st.chunks, p.st.final].flatMap((x) => x.items).filter((x) => x.t !== 'read');
+  prefetch([...new Set(rest.map((x) => x.wid ?? x.id.split(':')[0]))].map((id) => words.get(id)).filter(Boolean));
 }
 export function leave() {
+  if (active && worked && cur) toast('여기까지 저장했어요. 다음엔 여기서 이어져요.');
   active = false;
   seq++;
   stop();
@@ -55,12 +52,17 @@ export function leave() {
 async function show() {
   const my = ++seq;
   stop();
-  if (!queue.length && later.length) { queue = later; later = []; }
-  if (!queue.length) return finish();
-  item = queue[0]; picked = null; revealed = false; q = null; rq = null;
+  item = null; picked = null; revealed = false; q = null; rq = null;
+  st = progress(session, { cards, log, words, isKanji: kanjiFront });
+  cur = st.now;
+  if (!cur) return finish();
+  const id = cur.key + (cur.no || '');
+  if (last && last.id !== id) return renderRest(last.stage); // 단계가 바뀌면 한 번 쉬며 알린다
+  last = { id, stage: cur };
+  item = cur.items[0];
   if (item.t === 'read') {
-    const ep = stories.find((s) => s.no === item.no), qz = ep?.quiz.find((x) => x.id === item.qid);
-    if (!qz) { queue.shift(); return show(); }
+    const ep = stories.find((s) => s.quiz?.some((x) => x.id === item.qid)), qz = ep?.quiz.find((x) => x.id === item.qid);
+    if (!qz) { session = { ...session, reading: session.reading.filter((x) => x !== item.qid) }; return show(); }
     rq = { ep, qz, choices: readingChoices(qz, today), pick: null };
     renderRead();
     t0 = performance.now();
@@ -76,19 +78,37 @@ async function show() {
   const c = cards.get(item.id);
   q = c && words.has(c.wid) ? makeQuestion(c, all, today, story) : null;
   step = c?.step;
-  if (!q) { queue.shift(); return show(); }
+  if (!q) { session = { ...session, review: session.review.filter((x) => x !== item.id), fresh: session.fresh.filter((x) => x !== item.id.split(':')[0]) }; return show(); }
   render();
   t0 = performance.now();
   if (q.prompt.audio) speakWord(q.w, { quiet: true });
 }
 
-const total = () => done + queue.length + later.length;
-const bar = () => `<div class="bar"><a class="icon" href="#/" aria-label="그만하고 홈으로" style="color:inherit">${ICON.close}</a>
-  <div class="progress num"><span class="track"><i style="width:${(done / Math.max(1, total())) * 100}%"></i></span>${done} / ${total()}</div></div>`;
+// 위쪽 띠: 세 단계 가운데 지금 어디인지와 이 단계의 진행. 전체 수는 도중에 늘지 않는다
+function bar() {
+  const n = cur.done + (picked && !(cur.key === 'final' && picked.next.due === today) || rq?.pick ? 1 : 0);
+  const has = { review: st.review.total, new: st.chunks.length, final: st.final.total }, keys = Object.keys(NAME).filter((k) => has[k]);
+  const at = keys.indexOf(cur.key), part = cur.key === 'new' && st.chunks.length > 1 ? ` ${cur.no}/${st.chunks.length} 묶음` : '';
+  return `<div class="bar stage-${cur.key}"><a class="icon" href="#/" aria-label="여기까지 하고 홈으로" style="color:inherit">${ICON.close}</a>
+    <div class="stages"><ol>${keys.map((k, i) => `<li class="${i < at ? 'ok' : i === at ? 'now' : ''}"${i === at ? ' aria-current="step"' : ''}>${i < at ? '✓ ' : ''}${NAME[k]}${i === at ? part : ''}</li>`).join('')}</ol>
+      <div class="progress num"><span class="track"><i style="width:${(n / Math.max(1, cur.total)) * 100}%"></i></span>${n} / ${cur.total}</div></div></div>`;
+}
+
+// 단계 사이: 끝낸 것과 다음 것을 알리고, 계속할지 여기서 멈출지 고른다
+function renderRest(prev) {
+  const did = prev.key === 'new' ? (st.chunks.length > 1 ? `새 단어 ${prev.no}번째 묶음을 마쳤어요` : '새 단어를 마쳤어요') : `${NAME[prev.key]}을 마쳤어요`;
+  const next = cur.key === 'new' ? `새 단어 ${cur.words}개를 보고 바로 테스트해요.`
+    : cur.key === 'final' ? `오늘 배운 단어${st.final.total > st.chunks.reduce((n, c) => n + c.total - c.words, 0) ? '와 틀린 문제' : ''}를 한 번 더 확인해요. ${cur.items.length}문제예요.` : `복습 ${cur.items.length}문제예요.`;
+  app.innerHTML = `${bar()}
+    <div class="done rest"><section class="card"><h1>${did}</h1>
+      <p><span class="badge stage-${cur.key}">다음 · ${NAME[cur.key]}</span></p><p>${next}</p></section></div>
+    <div class="actions"><button class="primary wide" data-do="go">계속하기</button><a class="quiet wide stop" href="#/">여기까지 하고 홈으로</a></div>`;
+}
+function go() { last = null; show(); }
 
 function render() {
   if (item.t === 'see') {
-    const w = words.get(item.wid), nextSee = queue[1]?.t === 'see';
+    const w = words.get(item.wid), nextSee = cur.items[1]?.t === 'see';
     app.innerHTML = `${bar()}
       <div class="deck"><section class="card see" data-word="${w.id}"><span class="kind">새 단어 · N${w.level}</span>
         <div class="face">${w.emoji ? emojiHTML(w) : ''}<div data-wordface style="display:contents">${wordHTML(w)}</div></div>
@@ -97,7 +117,7 @@ function render() {
     return;
   }
   const w = q.w, self = settings.selfGrade;
-  const tag = step === 0 ? '새 단어 테스트' : step === 1 ? '다시 확인' : KIND[q.kind];
+  const tag = step === 0 ? '바로 테스트' : step === 1 ? '한 번 더' : KIND[q.kind];
   const prompt = q.prompt.audio
     ? `<button class="say-big" data-do="replay" aria-label="다시 듣기">🔊</button>`
     : q.prompt.sentence ? sentenceHTML(w, q.prompt.sentence)
@@ -150,7 +170,10 @@ async function answerRead(i) {
   busy = true;
   const { qz, choices } = rq, ok = choices[i].ok, ms = Math.round(performance.now() - t0);
   try {
-    await saveReview([], { day: today, ts: Date.now(), cid: qz.id, wid: '', q: 'reading', kind: 'reading', ok, pick: choices[i].text, ms });
+    const row = { day: today, ts: Date.now(), cid: qz.id, wid: '', q: 'reading', kind: 'reading', ok, pick: choices[i].text, ms };
+    await saveReview([], row);
+    log.push(row);
+    worked = true;
     rlog = { ...rlog, [qz.id]: { day: today, ok } };
     await setMeta('reading', rlog);
     rq.pick = { i, ok };
@@ -191,10 +214,12 @@ async function record(ok, pick, ms) {
   busy = true;
   const c = cards.get(item.id), next = answer(c, ok, today, { ms });
   try {
-    const key = await saveReview([next], { day: today, ts: Date.now(), cid: c.id, wid: c.wid, q: c.type, kind: q.kind, ok, pick, ms: ms && Math.round(ms), step: next.step, prev: c.step });
+    const row = { day: today, ts: Date.now(), cid: c.id, wid: c.wid, q: c.type, kind: q.kind, ok, pick, ms: ms && Math.round(ms), step: next.step, prev: c.step };
+    const key = await saveReview([next], { ...row });
     cards.set(next.id, next);
-    if (next.due === today) later.push({ t: 'test', id: next.id });
-    picked = { i: q.choices.findIndex((x) => x.text === pick), ok, next, key, before: c, pick, ms };
+    log.push(row);
+    worked = true;
+    picked = { i: q.choices.findIndex((x) => x.text === pick), ok, next, key, row, before: c, pick, ms };
     revealed = true;
     if (!active) return;
     render();
@@ -211,8 +236,11 @@ async function seen() {
   busy = true;
   const w = words.get(item.wid), fresh = newTests(w, today, kanjiFront(w)).filter((c) => !cards.has(c.id));
   try {
-    await saveReview(fresh, { day: today, ts: Date.now(), cid: `${w.id}:see`, wid: w.id, q: 'see' });
+    const row = { day: today, ts: Date.now(), cid: `${w.id}:see`, wid: w.id, q: 'see' };
+    await saveReview(fresh, { ...row });
     fresh.forEach((c) => cards.set(c.id, c));
+    log.push(row);
+    worked = true;
     next();
   } catch (e) { console.error(e); toast('저장하지 못했습니다. 다시 눌러 주세요.'); } finally { busy = false; }
 }
@@ -221,23 +249,21 @@ async function seen() {
 async function dispute() {
   if (busy || !picked || picked.ok) return;
   busy = true;
-  const { key, before, pick, ms } = picked, next = answer(before, true, today, { ms });
+  const { key, row, before, pick, ms } = picked, next = answer(before, true, today, { ms });
   try {
     await undoReview(key, [before], []);
-    const k2 = await saveReview([next], { day: today, ts: Date.now(), cid: before.id, wid: before.wid, q: before.type, kind: q.kind, ok: true, pick, ms: ms && Math.round(ms), step: next.step, prev: before.step, disputed: true });
+    const fixed = { ...row, ts: Date.now(), ok: true, step: next.step, disputed: true };
+    const k2 = await saveReview([next], { ...fixed });
     cards.set(next.id, next);
-    later = later.filter((x) => x.id !== next.id || next.due === today);
-    picked = { ...picked, ok: true, next, key: k2 };
+    log = log.filter((x) => x !== row).concat(fixed);
+    picked = { ...picked, ok: true, next, key: k2, row: fixed };
     toast('맞음으로 바꿨습니다. 이 문제는 고칠 목록에 남겨 둡니다.');
     if (active) render();
   } catch (e) { console.error(e); toast('바꾸지 못했습니다.'); } finally { busy = false; }
 }
 
 function next() {
-  if (!active) return;
-  done++;
-  queue.shift();
-  show();
+  if (active) show();
 }
 
 function reveal() {
@@ -255,11 +281,12 @@ function onClick(e) {
   const s = e.target.closest('[data-self]');
   if (s) return record(s.dataset.self === '1', s.dataset.self === '1' ? '알았음' : '몰랐음');
   const d = e.target.closest('[data-do]');
-  if (d) return { seen, next, reveal, dispute, replay: () => speakWord(q.w) }[d.dataset.do]?.();
+  if (d) return { seen, next, reveal, dispute, go, replay: () => speakWord(q.w) }[d.dataset.do]?.();
 }
 function onKey(e) {
   if (e.target.matches('textarea,input') || document.getElementById('sheet').open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const enter = e.key === 'Enter' || e.key === ' ';
+  if (cur && !item) { if (enter && !e.target.closest('button,a,summary')) { e.preventDefault(); go(); } return; }
   if (item?.t === 'see') { if (enter && !e.target.closest('button,a,summary')) { e.preventDefault(); seen(); } return; }
   if (item?.t === 'read') {
     if (rq?.pick) { if (enter && !e.target.closest('button,a,summary')) { e.preventDefault(); next(); } } else if (rq?.choices[Number(e.key) - 1]) answerRead(Number(e.key) - 1);
@@ -275,9 +302,7 @@ function onKey(e) {
   if (x) record(x.ok, x.text, performance.now() - t0);
 }
 
-async function finish() {
-  const my = seq, log = await reviewsOn(today);
-  if (my !== seq) return;
+function finish() {
   const graded = log.filter((r) => typeof r.ok === 'boolean');
   const ok = graded.filter((r) => r.ok).length, up = graded.filter((r) => r.ok && r.step >= 2 && r.step > r.prev).length;
   const tomorrow = dueTests([...cards.values()].filter((c) => words.has(c.wid)), addDays(today, 1)).length;

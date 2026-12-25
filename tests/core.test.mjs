@@ -240,12 +240,12 @@ test('오늘의 길: 시간 어림, 복습 한도, 다음 목표, 이번 주', a
   // 2026-12-24는 목요일: 월요일 12-21부터
   const w = D.weekDots(['2026-12-21', '2026-12-23'], '2026-12-24');
   assert.deepEqual(w.map((d) => d.day[9] + (d.done ? '●' : d.today ? '◎' : d.future ? '·' : '○')), ['1●', '2○', '3●', '4◎', '5·', '6·', '7·']);
-  // 단계: 복습이 남았으면 ①이 지금, 새 단어 테스트는 뜻(+ 한자면 읽기) × 2
-  const T = '2026-12-24', isKanji = (w) => w.k;
-  const cards = [{ id: 'x:mean', wid: 'x', start: '2026-12-20', due: T }, { id: 'y:mean', wid: 'y', start: T, due: T }];
-  const [r, n, s] = D.stages({ due: cards, fresh: [{ id: 'z', k: true }, { id: 'q', k: false }], cards, today: T, isKanji, sec: 6, storyNo: 3, storyLines: 15, storyRead: false, noMore: false });
-  assert.deepEqual([r.count, r.done, n.words, n.left, n.count, n.done, s.done], [1, false, 3, 2, 7, false, false]);
-  assert.equal(D.stages({ due: [], fresh: [], cards, today: T, isKanji, sec: 6, storyNo: 3, storyLines: 15, storyRead: true, noMore: false }).every((x) => x.done), true);
+  const st = (o) => ({ review: { total: 1, done: 0, items: [{ t: 'test', id: 'x' }] }, chunks: [{ done: 0, items: [{ t: 'see' }, { t: 'test' }, { t: 'test' }] }], final: { total: 2, done: 0, items: [1, 2] }, words: 1, ...o });
+  const base = { sec: 6, storyNo: 3, storyLines: 15, noMore: false };
+  const [r, n, f, s] = D.stages({ st: st(), ...base, storyRead: false });
+  assert.deepEqual([r.count, r.done, n.words, n.left, n.count, n.done, f.count, s.done], [1, false, 1, 1, 2, false, 2, false]);
+  const none = { total: 0, done: 0, items: [] };
+  assert.equal(D.stages({ st: st({ review: none, chunks: [], final: none }), ...base, storyRead: true }).every((x) => x.done), true);
 });
 
 test('지난 화 독해 문제: 다 배운 날부터 3일·14일 뒤, 틀리면 7일 뒤, 하루 1개', async () => {
@@ -266,9 +266,48 @@ test('지난 화 독해 문제: 다 배운 날부터 3일·14일 뒤, 틀리면 
     assert.ok(q.at.length && q.at.every((id) => s.lines.some((l) => l.id === id)), q.id);
   }
   const D = await import('../js/today.js');
-  const [rev] = D.stages({ due: [], fresh: [], cards: [], today: T, isKanji: () => false, sec: 6, storyNo: 0, storyLines: 0, storyRead: false, noMore: true, reading: 1 });
+  const [rev] = D.stages({ st: { review: { total: 1, done: 0, items: [{ t: 'read', qid: 'r1-2' }] }, chunks: [], final: { total: 0, done: 0, items: [] }, words: 0 }, sec: 6, storyNo: 0, storyLines: 0, storyRead: false, noMore: true });
   assert.equal(rev.count, 1); assert.equal(rev.done, false); assert.equal(rev.sec, D.READ_SEC);
   const Q = await import('../js/quiz.js');
   const c = Q.readingChoices(real[0].quiz[0], 'x');
   assert.equal(c.filter((x) => x.ok).length, 1); assert.equal(c.find((x) => x.ok).text, real[0].quiz[0].a[0]);
+});
+
+test('이어서 하기: 어디서 나갔다 와도 순서와 숫자가 같고, 단계마다 전체 수가 늘지 않는다', async () => {
+  const { makeSession, progress } = await import('../js/session.js');
+  const isKanji = (w) => w.k, W = new Map(Array.from({ length: 22 }, (_, i) => [`w${i}`, { id: `w${i}`, k: i % 2 === 0 }]));
+  const day0 = () => { // 예전 단어 10개(복습), 새 단어 12개
+    const cards = new Map();
+    for (let i = 0; i < 10; i++) cards.set(`w${i}:mean`, { id: `w${i}:mean`, wid: `w${i}`, type: 'mean', start: '2026-12-01', due: T, last: null, step: 3, reps: 3, lapses: 0 });
+    return cards;
+  };
+  const make = (cards, log, sig = 'a') => makeSession({ today: T, sig, cards: [...cards.values()], log, reading: log.some((r) => r.kind === 'reading') ? [] : ['r1'],
+    due: [...cards.values()].filter((c) => c.start !== T && c.due <= T).map((c) => c.id), fresh: Array.from({ length: 12 }, (_, i) => `w${i + 10}`).filter((id) => !cards.has(`${id}:mean`)) });
+  // again: 문제마다 저장된 것(목록·기록·카드)만으로 다시 계산. remake: 목록까지 다시 만든다 (설정을 바꿨을 때)
+  const run = ({ reload, remake }) => {
+    let cards = day0(), log = [], s = make(cards, log), n = 0;
+    const seq = [], totals = {};
+    for (;;) {
+      if (reload) { cards = new Map(JSON.parse(JSON.stringify([...cards]))); log = JSON.parse(JSON.stringify(log)); s = JSON.parse(JSON.stringify(s)); }
+      if (remake) s = make(cards, log, `b${n}`);
+      const now = progress(s, { cards, log, words: W, isKanji }).now;
+      if (!now) return { seq, cards, log };
+      const x = now.items[0], key = now.key + (now.no || '');
+      (totals[key] ??= new Set()).add(now.total);
+      assert.equal(totals[key].size, 1, `${key} 전체 수가 바뀜`);
+      seq.push(`${key}:${x.wid ?? x.id ?? x.qid}`);
+      assert.ok(++n < 200, '끝나지 않음');
+      if (x.t === 'read') log.push({ day: T, cid: x.qid, wid: '', q: 'reading', kind: 'reading', ok: false });
+      else if (x.t === 'see') { S.newTests(W.get(x.wid), T, isKanji(W.get(x.wid))).forEach((c) => cards.set(c.id, c)); log.push({ day: T, cid: `${x.wid}:see`, wid: x.wid, q: 'see' }); }
+      else { const c = cards.get(x.id), next = S.answer(c, n % 4 !== 0, T, { ms: 3000 }); cards.set(c.id, next); log.push({ day: T, cid: c.id, wid: c.wid, ok: n % 4 !== 0, step: next.step }); }
+    }
+  };
+  const a = run({});
+  assert.deepEqual(run({ reload: true }).seq, a.seq);
+  assert.deepEqual(run({ remake: true }).seq, a.seq);
+  const stagesSeen = [...new Set(a.seq.map((x) => x.split(':')[0]))];
+  assert.deepEqual(stagesSeen, ['review', 'new1', 'new2', 'new3', 'final']);
+  assert.deepEqual([...a.cards.values()].filter((c) => c.due <= T), []); // 남은 문제 없음
+  const review = a.seq.filter((x) => x.startsWith('review'));
+  assert.equal(new Set(review).size, review.length); // 틀린 복습은 복습에서 다시 나오지 않는다
 });

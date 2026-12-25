@@ -23,6 +23,9 @@ export function toast(msg, action, fn) {
   if (!action) timer = setTimeout(() => { el.innerHTML = ''; }, 3500);
 }
 
+// 버튼 없는 알림만 지운다 ('새 버전' 안내는 남긴다)
+export const clearToast = () => { const el = document.getElementById('toast'); if (!el.querySelector('button')) el.innerHTML = ''; };
+
 const kanaButtons = (text, pos) => morae(text, pos).map((m) =>
   `<button data-act="mora" data-k="${esc(m.k)}" class="${m.sp ? 'sp' : ''}">${esc(m.k)}</button>`).join('');
 

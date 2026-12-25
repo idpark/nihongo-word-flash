@@ -9,8 +9,8 @@ const flow = () => `<ol class="flow">
   <li class="c-rev"><b>① 복습 테스트</b><span>예전 단어 + 지난 화 독해 1개</span><em>약 4분</em></li>
   <li class="c-new"><b>② 새 단어 5개 보기</b><span>그림·소리·이야기 문장</span><em>약 8분</em></li>
   <li class="c-new loop"><b>바로 테스트</b><span>4지선다, 앱이 채점 · ↻ 3번 (15단어)</span></li>
-  <li class="c-new"><b>틀린 문제 다시</b><span>오늘 끝나기 전에 한 번 더</span></li>
-  <li class="c-sto"><b>③ 오늘의 이야기 한 화</b><span>전체 읽기·독해 → 한 줄씩 → 다시</span><em>약 3분</em></li>
+  <li class="c-new"><b>③ 마무리 확인</b><span>오늘 배운 단어와 틀린 문제 한 번 더</span></li>
+  <li class="c-sto"><b>④ 오늘의 이야기 한 화</b><span>전체 읽기·독해 → 한 줄씩 → 다시</span><em>약 3분</em></li>
 </ol>`;
 
 const ladder = () => `<ol class="ladder">${['오늘', '내일', '3일', '7일', '14일', '30일', '60일'].map((d) => `<li>${d}</li>`).join('<li class="ar" aria-hidden="true">→</li>')}</ol>`;

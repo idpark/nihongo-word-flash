@@ -230,7 +230,7 @@ async function onClick(e) {
   if (d?.dataset.do === 'all') return readAll();
   if (d?.dataset.do === 'step') return setStep(Number(d.dataset.n));
   if (d?.dataset.do === 'read') {
-    // 홈 '오늘의 길'의 ③단계를 마친다
+    // 홈 '오늘의 길'의 마지막 단계를 마친다
     await setMeta('storyRead', { day: dayKey(), no: ep.no });
     toast('오늘 학습을 마쳤습니다.');
     location.hash = '#/';

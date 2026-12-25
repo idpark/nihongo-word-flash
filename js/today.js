@@ -1,4 +1,4 @@
-// 홈 '오늘의 길': 하루를 ① 복습 ② 새 단어 ③ 이야기로 나누고, 문제 수·걸릴 시간·다음 목표를 계산한다
+// 홈 '오늘의 길': 하루를 ① 복습 ② 새 단어 ③ 마무리 확인 ④ 이야기로 나누고, 문제 수·걸릴 시간·다음 목표를 계산한다
 // 화면과 저장소에 기대지 않는 순수 함수만 둔다 (테스트에서 바로 부른다)
 import { addDays } from './srs.js';
 
@@ -51,15 +51,15 @@ export function weekDots(days, today) {
   });
 }
 
-// 세 단계의 상태. due: 오늘 낼 테스트(한도 적용 뒤), fresh: 아직 보지 않은 새 단어
-export function stages({ due, fresh, cards, today, isKanji, sec, storyNo, storyLines, storyRead, noMore, reading = 0 }) {
-  const review = due.filter((c) => c.start !== today), mine = due.filter((c) => c.start === today);
-  const startedToday = new Set(cards.filter((c) => c.start === today).map((c) => c.wid)).size;
-  const freshQ = newQuestions(fresh, isKanji) + mine.length;
+// 홈에 보일 단계들. st는 session.js progress()의 결과라 학습 화면과 숫자가 같다. 할 것이 없는 마무리 확인은 total 0
+export function stages({ st, sec, storyNo, storyLines, storyRead, noMore }) {
+  const reads = st.review.items.filter((x) => x.t === 'read').length, rev = st.review.items.length;
+  const news = st.chunks.flatMap((c) => c.items), see = news.filter((x) => x.t === 'see').length, q = news.length - see;
+  const fin = st.final.items.length;
   return [
-    { key: 'review', count: review.length + reading, sec: review.length * sec + reading * READ_SEC, done: review.length + reading === 0 },
-    { key: 'new', words: fresh.length + startedToday, left: fresh.length, count: freshQ, sec: fresh.length * SEE_SEC + freshQ * sec,
-      done: fresh.length === 0 && mine.length === 0, started: startedToday > 0, none: noMore && startedToday === 0 },
+    { key: 'review', count: rev, total: st.review.total, sec: (rev - reads) * sec + reads * READ_SEC, done: rev === 0, started: st.review.done > 0 },
+    { key: 'new', words: st.words, left: see, count: q, sec: see * SEE_SEC + q * sec, done: news.length === 0, started: st.chunks.some((c) => c.done > 0), none: noMore && st.words === 0 },
+    { key: 'final', count: fin, total: st.final.total, sec: fin * sec, done: fin === 0, started: st.final.done > 0 },
     { key: 'story', no: storyNo, sec: storyLines * LINE_SEC, done: !storyNo || storyRead },
   ];
 }

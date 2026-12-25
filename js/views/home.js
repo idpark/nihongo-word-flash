@@ -1,5 +1,5 @@
-// 홈 '오늘의 길': 오늘 할 일을 ① 복습 ② 새 단어 ③ 이야기 세 단계로 보여 주고, 큰 버튼은 늘 다음 단계만 연다
-import { words, total, stories, epOf, esc, kanjiFront } from '../data.js';
+// 홈 '오늘의 길': 오늘 할 일을 ① 복습 ② 새 단어 ③ 마무리 확인 ④ 이야기 단계로 보여 주고, 큰 버튼은 늘 다음 단계만 연다
+import { words, total, stories, epOf, esc } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, studyDays, getMeta, setMeta, reviewsOn } from '../db.js';
 import { dayKey, addDays, streak, dueTests } from '../srs.js';
@@ -13,7 +13,7 @@ const WEEK = ['월', '화', '수', '목', '금', '토', '일'];
 // 오늘 읽을 이야기: 오늘 배운(또는 배울) 단어의 화. 새 단어가 없는 날은 마지막으로 배운 화
 function storyOf(cards, fresh, today) {
   const ep = (ids) => Math.max(0, ...ids.map((id) => epOf.get(id) || 0));
-  return ep(cards.filter((c) => c.start === today).map((c) => c.wid)) || ep(fresh.map((w) => w.id)) || ep(cards.map((c) => c.wid));
+  return ep([...cards.filter((c) => c.start === today).map((c) => c.wid), ...fresh.map((w) => w.id)]) || ep(cards.map((c) => c.wid));
 }
 
 export async function enter(app, alive) {
@@ -24,22 +24,23 @@ export async function enter(app, alive) {
   if (!alive()) return;
 
   const no = storyOf(cards, p.fresh, today), ep = stories[no - 1];
-  const [rev, neu, sto] = stages({ due: p.due, fresh: p.fresh, cards, today, isKanji: kanjiFront, sec: p.sec, storyNo: ep ? no : 0,
-    storyLines: ep?.lines.length || 0, storyRead: read?.day === today && read.no === no, noMore: p.noMore, reading: p.reading.length });
+  const [rev, neu, fin, sto] = stages({ st: p.st, sec: p.sec, storyNo: ep ? no : 0,
+    storyLines: ep?.lines.length || 0, storyRead: read?.day === today && read.no === no, noMore: p.noMore });
   const studied = days.includes(today) || log.length > 0;
   const dayNo = days.length + (studied ? 0 : 1), run = streak(days, today);
-  const steps = [rev, neu, sto], now = steps.find((s) => !s.done);
+  const steps = [rev, neu, fin, sto], now = steps.find((s) => !s.done);
   const left = steps.filter((s) => !s.done).reduce((n, s) => n + s.sec, 0);
 
   // 큰 버튼: 지금 할 단계 하나
   const go = !now ? null
     : now.key === 'story' ? { href: `#/story/${sto.no}`, label: `${sto.no}화 이야기 읽기` }
-    : { href: '#/learn', label: now.key === 'review' ? (log.length ? '복습 이어서 하기' : '복습 테스트 시작') : neu.started ? '새 단어 이어서 하기' : '새 단어 시작' };
+    : { href: '#/learn', label: `${{ review: '복습', new: '새 단어', final: '마무리 확인' }[now.key]} ${now.started ? '이어서 하기' : '시작'}` };
 
   const row = (s, n, title, info) => `<li class="${s.done ? 'ok' : s === now ? 'now' : ''}"><span class="mk" aria-hidden="true">${s.done ? '✓' : n}</span>
     <span class="tt">${title}</span><span class="sub num">${info}</span></li>`;
-  const revInfo = rev.done ? (log.some((r) => r.q !== 'see') ? '마침' : '오늘은 없음') : `${rev.count}문제 · 약 ${minutes(rev.sec)}분`;
+  const revInfo = rev.done ? (rev.total ? '마침' : '오늘은 없음') : `${rev.count}문제 · 약 ${minutes(rev.sec)}분`;
   const neuInfo = neu.none ? '준비된 단어를 다 배움' : neu.done ? `${neu.words}개 마침` : `${neu.left ? `보기 ${neu.left} · ` : ''}테스트 ${neu.count} · 약 ${minutes(neu.sec)}분`;
+  const finInfo = fin.done && neu.done && rev.done ? '마침' : `오늘 배운 단어와 틀린 문제 ${fin.count}개${now === fin ? ` · 약 ${minutes(fin.sec)}분` : ''}`;
   const stoInfo = !ep ? '' : sto.done ? '읽음' : `약 ${minutes(sto.sec)}분`;
 
   // 다 끝낸 날: 오늘 결과와 내일, 더 해 볼 것
@@ -68,7 +69,8 @@ export async function enter(app, alive) {
       <ol class="path">
         ${row(rev, 1, '복습 테스트', revInfo)}
         ${row(neu, 2, `새 단어${neu.words ? ` ${neu.words}개` : ''}`, neuInfo)}
-        ${ep ? row(sto, 3, `${no}화 이야기 <span lang="ja">${esc(ep.title)}</span>`, stoInfo) : ''}
+        ${fin.total ? row(fin, 3, '마무리 확인', finInfo) : ''}
+        ${ep ? row(sto, fin.total ? 4 : 3, `${no}화 이야기 <span lang="ja">${esc(ep.title)}</span>`, stoInfo) : ''}
       </ol>
       ${go ? `<a class="primary" href="${go.href}">${go.label}</a>` : doneHTML}
       ${now?.key === 'story' ? '<p class="sub hint">오늘 배운 단어를 이야기 속에서 다시 만나 봅니다.</p>' : ''}

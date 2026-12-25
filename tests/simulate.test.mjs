@@ -1,35 +1,43 @@
-// 60일 동안 매일 공부한다고 치고 전체 흐름이 규칙을 지키는지 본다
+// 90일 동안 3분 세트로 공부한다고 치고 전체 흐름이 규칙을 지키는지 본다 (쉬는 날도 넣는다)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as S from '../js/srs.js';
+import { makeSet, isEmpty, progress } from '../js/session.js';
 
-const real = [5, 4, 3].flatMap((l) => JSON.parse(readFileSync(new URL(`../data/n${l}.json`, import.meta.url))));
-const words = real.map((w) => ({ ...w, ex: w.ex || {} })); // 모든 단어가 준비되었다고 가정
-const kanji = (w) => /[一-鿿々]/.test(w.w) && !w.uk;
+const W = new Map([5, 4, 3].flatMap((l) => JSON.parse(readFileSync(new URL(`../data/n${l}.json`, import.meta.url)))).filter((w) => !w.group).map((w) => [w.id, w]));
+const all = [...W.values()], isKanji = (w) => /[一-鿿々]/.test(w.w) && !w.uk;
 
-test('60일 시뮬레이션', () => {
-  const cards = new Map(), load = [];
-  let today = '2026-12-22', rnd = 7;
-  const right = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647 < 0.85; };
-  for (let d = 0; d < 60; d++) {
-    const due = S.dueTests([...cards.values()], today);
-    const quota = S.newQuota({ limit: 15, throttled: due.length > S.TOTAL_GUARD, cards: [...cards.values()], today });
-    const fresh = S.pickNew(words, new Set([...cards.values()].map((c) => c.wid)), quota);
-    const q = [...due];
-    for (const w of fresh) for (const c of S.newTests(w, today, kanji(w))) { cards.set(c.id, c); if (c.due === today) q.push(c); }
-    let n = 0;
-    while (q.length) {
-      const c = cards.get(q.shift().id), x = S.answer(c, right(), today);
-      cards.set(x.id, x);
-      n++;
-      if (x.due === today) q.push(x); else assert.ok(x.due > today);
-      assert.ok(n < 2000, '끝나지 않음');
+for (const [name, sets, off] of [['하루 1세트', 1, () => false], ['하루 3세트', 3, () => false], ['하루 1세트, 자주 쉼', 1, (d) => d % 10 > 6]]) {
+  test(`90일 시뮬레이션: ${name}`, () => {
+    const cards = new Map(), longest = [];
+    let today = '2026-12-22', rnd = 7, last = 0;
+    const right = () => { rnd = (rnd * 16807) % 2147483647; return rnd / 2147483647 < 0.85; };
+    for (let d = 0; d < 90; d++, today = S.addDays(today, 1)) {
+      if (off(d)) continue;
+      const log = [];
+      for (let k = 1; k <= sets; k++) {
+        const quota = S.newQuota({ limit: 15, cards: [...cards.values()], today });
+        const s = makeSet({ today, n: k, cards: [...cards.values()], log, sec: 6, isKanji, reading: [], fresh: all.filter((w) => !cards.has(`${w.id}:mean`)).slice(0, quota) });
+        if (isEmpty(s)) break;
+        let sec = 0;
+        for (;;) {
+          const now = progress(s, { cards, log, words: W, isKanji }).now;
+          if (!now) break;
+          const x = now.items[0];
+          if (x.t === 'see') { S.newTests(W.get(x.wid), today, isKanji(W.get(x.wid))).forEach((c) => cards.set(c.id, c)); sec += 12; } else {
+            const ok = right(), c = S.answer(cards.get(x.id), ok, today, { ms: 5000 });
+            cards.set(c.id, c); log.push({ cid: c.id, wid: c.wid, ok, step: c.step }); sec += 6;
+          }
+          assert.ok(sec < 600, '세트가 끝나지 않음');
+        }
+        longest.push(sec);
+      }
+      assert.ok(![...cards.values()].some((c) => c.start === today && c.due <= today), '오늘 배운 것이 남음');
+      if (d % 10 === 0) { const n = new Set([...cards.values()].map((c) => c.wid)).size; assert.ok(n > last, `${d}일째: 새 단어가 멈춤`); last = n; }
     }
-    load.push(n);
-    assert.equal(S.dueTests([...cards.values()], today).length, 0, '마친 뒤 테스트가 남음');
-    today = S.addDays(today, 1);
-  }
-  console.log('하루 문제 수', load.join(' '));
-  assert.ok(Math.max(...load) <= 300);
-});
+    longest.sort((a, b) => a - b);
+    console.log(name, `단어 ${last} · 한 세트 보통 ${longest[longest.length >> 1]}초, 길면 ${longest.at(-1)}초`);
+    assert.ok(longest[longest.length >> 1] <= 200 && longest.at(-1) <= 360);
+  });
+}

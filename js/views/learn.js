@@ -1,10 +1,10 @@
-// 오늘의 학습: 복습(+ 지난 화 독해 1개) → 새 단어 [5개 보기 → 바로 테스트]를 반복 → 마무리 확인 → 결과
+// 3분 한 세트: 복습(+ 지난 화 독해 1개) → 새 단어 [보기 → 바로 테스트] → 마무리 확인 → 결과
 // 다음 문제는 늘 session.js progress()가 정한다. 나갔다 와도 같은 자리에서 이어진다
 // 테스트는 4지선다로 앱이 채점한다. 설정에서 '스스로 채점'을 켜면 정답을 본 뒤 알았음/몰랐음을 누른다
-import { words, esc, faces, epOf, stories, lines, kanjiFront } from '../data.js';
+import { words, esc, faces, stories, lines, kanjiFront } from '../data.js';
 import { settings } from '../state.js';
 import { allCards, saveReview, undoReview, getUser, getMeta, setMeta } from '../db.js';
-import { dayKey, addDays, diffDays, answer, newTests, dueTests } from '../srs.js';
+import { dayKey, diffDays, answer, newTests } from '../srs.js';
 import { ICON, wordHTML, emojiHTML, exampleHTML, tokensHTML, detailHTML, noteHTML, sayEx, sheeted, WHO, toast, clearToast, readingHTML } from '../ui.js';
 import { hira } from '../kana.js';
 import { speakWord, stop } from '../tts.js';
@@ -20,7 +20,10 @@ export async function enter(el, alive) {
   app = el;
   today = dayKey();
   const list = await allCards();
-  const p = await plan(list, today, { start: true });
+  // '조금 더 하기'로 들어오면 다음 세트를 만든다. 새로고침해도 또 만들지 않게 주소를 되돌린다
+  const again = location.hash === '#/learn/more';
+  if (again) history.replaceState(null, '', '#/learn');
+  const p = await plan(list, today, { start: true, more: again });
   rlog = (await getMeta('reading')) || {};
   if (!alive()) return;
   cards = new Map(list.map((c) => [c.id, c]));
@@ -97,11 +100,11 @@ function bar() {
 // 단계 사이: 끝낸 것과 다음 것을 알리고, 계속할지 여기서 멈출지 고른다
 function renderRest(prev) {
   const did = prev.key === 'new' ? (st.chunks.length > 1 ? `새 단어 ${prev.no}번째 묶음을 마쳤어요` : '새 단어를 마쳤어요') : `${NAME[prev.key]}을 마쳤어요`;
-  const next = cur.key === 'new' ? `새 단어 ${cur.words}개를 보고 바로 테스트해요.`
-    : cur.key === 'final' ? `오늘 배운 단어${st.final.total > st.chunks.reduce((n, c) => n + c.total - c.words, 0) ? '와 틀린 문제' : ''}를 한 번 더 확인해요. ${cur.items.length}문제예요.` : `복습 ${cur.items.length}문제예요.`;
+  const text = cur.key === 'new' ? `새 단어 ${cur.words}개를 보고 바로 테스트해요.`
+    : cur.key === 'final' ? `방금 배운 단어${st.final.total > st.chunks.reduce((n, c) => n + c.total - c.words, 0) ? '와 틀린 문제' : ''}를 한 번 더 확인해요. ${cur.items.length}문제예요.` : `복습 ${cur.items.length}문제예요.`;
   app.innerHTML = `${bar()}
     <div class="done rest"><section class="card"><h1>${did}</h1>
-      <p><span class="badge stage-${cur.key}">다음 · ${NAME[cur.key]}</span></p><p>${next}</p></section></div>
+      <p><span class="badge stage-${cur.key}">다음 · ${NAME[cur.key]}</span></p><p>${text}</p></section></div>
     <div class="actions"><button class="primary wide" data-do="go">계속하기</button><a class="quiet wide stop" href="#/">여기까지 하고 홈으로</a></div>`;
 }
 function go() { last = null; show(); }
@@ -281,7 +284,7 @@ function onClick(e) {
   const s = e.target.closest('[data-self]');
   if (s) return record(s.dataset.self === '1', s.dataset.self === '1' ? '알았음' : '몰랐음');
   const d = e.target.closest('[data-do]');
-  if (d) return { seen, next, reveal, dispute, go, replay: () => speakWord(q.w) }[d.dataset.do]?.();
+  if (d) return { seen, next, reveal, dispute, go, more, replay: () => speakWord(q.w) }[d.dataset.do]?.();
 }
 function onKey(e) {
   if (e.target.matches('textarea,input') || document.getElementById('sheet').open || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
@@ -302,21 +305,32 @@ function onKey(e) {
   if (x) record(x.ok, x.text, performance.now() - t0);
 }
 
-function finish() {
-  const graded = log.filter((r) => typeof r.ok === 'boolean');
-  const ok = graded.filter((r) => r.ok).length, up = graded.filter((r) => r.ok && r.step >= 2 && r.step > r.prev).length;
-  const tomorrow = dueTests([...cards.values()].filter((c) => words.has(c.wid)), addDays(today, 1)).length;
-  const ids = [...new Set(log.map((r) => r.wid))].filter((id) => words.has(id));
-  const no = Math.max(0, ...ids.map((id) => epOf.get(id) || 0));
+// 한 세트를 마친 화면. 멈추는 것이 기본이고, 더 하기는 고르는 것
+async function finish() {
+  const my = seq;
+  const p = await plan([...cards.values()], today);
+  if (my !== seq) return;
+  const mine = new Set([...session.review, ...session.fresh.flatMap((id) => [`${id}:mean`, `${id}:read`]), ...session.carry]);
+  const hit = new Set(log.filter((r) => r.ok === true && mine.has(r.cid)).map((r) => r.wid)).size;
+  const ids = [...new Set([...session.fresh, ...[...mine].map((id) => id.split(':')[0])])].filter((id) => words.has(id));
+  const any = ids.length || session.reading.length, { unread, next } = p.story;
+  const link = (cls, href, label) => `<a class="${cls}" href="${href}">${label}</a>`;
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/" aria-label="홈으로" style="color:inherit">${ICON.close}</a></div>
-    <div class="done"><section class="card"><h1>${graded.length ? '복습과 새 단어를 마쳤습니다' : '오늘 할 테스트가 없습니다'}</h1>
-      ${graded.length ? `<div class="tally num"><div><b>${ok}</b><span class="sub">맞음</span></div><div><b>${graded.length - ok}</b><span class="sub">틀림</span></div><div><b>${up}</b><span class="sub">단계 오름</span></div></div>
-        <p>오늘 정답률 <b class="num">${Math.round((ok / graded.length) * 100)}%</b></p>` : ''}
-      <p>${tomorrow ? `내일 테스트할 문제는 <b class="num">${tomorrow}개</b>입니다.` : '내일은 테스트할 문제가 없습니다.'}</p>
-      ${no && stories[no - 1] ? `<p style="margin-top:1.25rem" class="sub">마지막으로 오늘 배운 단어를 이야기 속에서 다시 만나 봅니다.</p>
-        <p style="margin-top:.6rem"><a class="primary" href="#/story/${no}" style="text-align:center;text-decoration:none;line-height:2rem">📖 ${no}화 이야기 읽기 <span lang="ja">${esc(stories[no - 1].title)}</span></a></p>
-        <p style="margin-top:.6rem"><a class="quiet" href="#/" style="display:flex;justify-content:center;align-items:center;text-decoration:none;color:inherit">나중에 읽기 · 홈으로</a></p>`
-      : '<p style="margin-top:1.25rem"><a class="primary" href="#/" style="text-align:center;text-decoration:none;line-height:2rem">홈으로</a></p>'}</section>
-      ${ids.length ? `<div class="sec"><h2>오늘 본 단어</h2><div class="chips">${ids.map((id) => `<button class="chip" lang="ja" style="background:var(--card)" data-act="open" data-id="${id}">${esc(faces(words.get(id), settings.script).big)}</button>`).join('')}</div></div>` : ''}</div>`;
+    <div class="done"><section class="card"><h1>${!any ? '지금은 할 문제가 없어요' : session.n > 1 ? '한 걸음 더 했어요' : '오늘 한 걸음 했어요'}</h1>
+      ${any ? `<div class="tally num">${session.fresh.length ? `<div><b>${session.fresh.length}</b><span class="sub">새 단어</span></div>` : ''}<div><b>${hit}</b><span class="sub">떠올린 단어</span></div></div>` : ''}
+      <p>${unread ? `<b class="num">${unread.no}화</b> 이야기가 열렸어요. 배운 단어를 이야기 속에서 만나 보세요.` : any ? '오늘은 이것으로 충분해요.' : '이야기를 다시 들어 봐도 좋아요.'}
+        ${!unread && next ? `<br><span class="sub num">${next.ep.no}화 이야기까지 단어 ${next.left}개 남았어요.</span>` : ''}</p>
+      <div class="ends">${unread ? link('primary', `#/story/${unread.no}`, `📖 ${unread.no}화 이야기 읽기`) : ''}${link(unread ? 'quiet' : 'primary', '#/', '오늘은 여기까지')}
+        ${p.canMore && any ? '<button class="quiet" data-do="more">조금 더 하기</button>' : ''}</div></section>
+      ${ids.length ? `<div class="sec"><h2>이번에 본 단어</h2><div class="chips">${ids.map((id) => `<button class="chip" lang="ja" style="background:var(--card)" data-act="open" data-id="${id}">${esc(faces(words.get(id), settings.script).big)}</button>`).join('')}</div></div>` : ''}</div>`;
+}
+// 다음 세트: 같은 화면에서 새로 시작한다
+async function more() {
+  if (busy) return;
+  const el = app, my = seq + 1;
+  leave();
+  history.replaceState(null, '', '#/learn/more');
+  await enter(el, () => seq === my);
+  scrollTo(0, 0);
 }

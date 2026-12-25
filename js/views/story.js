@@ -3,21 +3,23 @@
 // 한 화는 세 단계로 읽는다: ① 전체 읽기(번역 없이 통째로) → ② 한 줄씩 공부 → ③ 다시 읽기(전체 + 음성)
 import { words, esc, faces, stories, lines } from '../data.js';
 import { settings, setSetting } from '../state.js';
-import { allCards, getMeta, setMeta } from '../db.js';
+import { allCards, getMeta, setMeta, saveReview } from '../db.js';
+import { storyDone } from '../plan.js';
 import { dayKey } from '../srs.js';
 import { ICON, WHO, tokensHTML, toast, readingHTML } from '../ui.js';
 import { readingChoices } from '../quiz.js';
 import { speakLine, stop, playing } from '../tts.js';
 import { prefetch, lineVoice, urlOf } from '../audio.js';
 
-let app, ep, seq = 0, reading = false, readToday = false, step = 1, known = new Set(), steps = {};
+let app, ep, seq = 0, reading = false, readToday = false, step = 1, known = new Set(), steps = {}, doneAt = {};
 
 export async function enter(el, alive) {
   app = el;
   const no = Number(location.hash.split('/')[2]);
-  const [cards, read, done] = await Promise.all([allCards(), getMeta('storyRead'), getMeta('storyStep')]);
+  const [cards, done] = await Promise.all([allCards(), getMeta('storyStep')]);
+  doneAt = await storyDone(cards.filter((c) => words.has(c.wid)), dayKey());
   const started = new Set(cards.map((c) => c.wid));
-  readToday = read?.day === dayKey() && read.no === no;
+  readToday = doneAt[no] === dayKey();
   steps = done || {};
   if (!alive()) return;
   app.className = 'story';
@@ -44,13 +46,13 @@ function showList(started) {
   const cur = stories.find((s) => learned(s, started) < s.words.length) || stories[stories.length - 1];
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/" aria-label="홈으로" style="color:inherit">${ICON.back}</a><h1>미나와 켄 이야기</h1></div>
-    <p class="sub intro">한국에서 온 미나와 AI 회사에 다니는 켄의 이야기입니다. 한 화에 그날 배우는 단어 15개가 나옵니다.</p>
+    <p class="sub intro">한국에서 온 미나와 AI 회사에 다니는 켄의 이야기입니다. 한 화의 단어 15개를 다 배우면 그 화가 열립니다. 미리 보고 싶으면 언제든 눌러도 됩니다.</p>
     <ul class="eps">${stories.map((s) => {
     const n = learned(s, started);
     return `<li><a href="#/story/${s.no}" class="${s === cur ? 'now' : ''}">
       <span class="no num">${s.no}화</span>
       <span class="t"><b lang="ja">${esc(s.title)}</b><span class="sub">${esc(s.kr)}</span></span>
-      <span class="sub num">${s === cur ? '지금 배우는 중' : n === s.words.length ? '다 배움' : n ? `${n}/15` : ''}</span>${ICON.next}</a></li>`;
+      <span class="sub num">${doneAt[s.no] ? '✓ 읽음' : n === s.words.length ? '열림' : s === cur ? `단어 ${s.words.length - n}개 남음` : n ? `${n}/15` : ''}</span>${ICON.next}</a></li>`;
   }).join('')}</ul>`;
 }
 
@@ -137,7 +139,7 @@ function linesHTML(mine, grams) {
 }
 
 const INTRO = {
-  1: '번역 없이 처음부터 끝까지 흐름만 잡으며 읽어 보세요(약 2분). 굵은 글씨는 오늘 배운 단어, 점선은 아직 안 배운 말이라 넘어가도 됩니다. 궁금할 때만 눌러 뜻을 보세요.',
+  1: '번역 없이 처음부터 끝까지 흐름만 잡으며 읽어 보세요(약 2분). 굵은 글씨는 이 화에서 배운 단어, 점선은 아직 안 배운 말이라 넘어가도 됩니다. 궁금할 때만 눌러 뜻을 보세요.',
   2: '막힌 줄만 골라 듣고 번역과 📌 오늘의 문형을 확인하세요. 다 이해한 줄은 건너뛰어도 됩니다.',
   3: '이제 처음부터 다시 읽어 보세요. 처음보다 잘 읽히나요? ▶ 를 누르면 끝까지 읽어 줍니다.',
 };
@@ -230,9 +232,13 @@ async function onClick(e) {
   if (d?.dataset.do === 'all') return readAll();
   if (d?.dataset.do === 'step') return setStep(Number(d.dataset.n));
   if (d?.dataset.do === 'read') {
-    // 홈 '오늘의 길'의 마지막 단계를 마친다
-    await setMeta('storyRead', { day: dayKey(), no: ep.no });
-    toast('오늘 학습을 마쳤습니다.');
+    // 이야기 읽기도 한 걸음: 읽은 화를 적고 공부한 날로 센다
+    const day = dayKey();
+    try {
+      await saveReview([], { day, ts: Date.now(), cid: `story:${ep.no}`, wid: '', q: 'story' });
+      await setMeta('storyDone', { ...doneAt, [ep.no]: day });
+    } catch (err) { console.error(err); toast('저장하지 못했습니다. 다시 눌러 주세요.'); return; }
+    toast(`${ep.no}화를 다 읽었어요. 오늘 한 걸음 했어요.`);
     location.hash = '#/';
     return;
   }

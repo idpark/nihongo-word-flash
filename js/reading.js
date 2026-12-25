@@ -31,3 +31,16 @@ export function dueReading(stories, cards, log, today) {
   }
   return list.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.ep.no - b.ep.no)).slice(0, Math.max(0, PER_DAY - doneToday));
 }
+
+// 이야기 열기: 그 화의 15단어를 모두 시작하면 열린다. done = meta 'storyDone' { 화 번호: 읽은 날 }
+// unread: 열렸지만 아직 안 읽은 첫 화, next: 아직 안 열린 첫 화와 남은 단어 수
+export function storyState(stories, cards, done) {
+  const open = learnedOn(stories, cards), started = new Set(cards.map((c) => c.wid));
+  const next = stories.find((s) => !open.has(s.no));
+  return { unread: stories.find((s) => open.has(s.no) && !done[s.no]) || null,
+    next: next ? { ep: next, left: next.words.filter((id) => !started.has(id)).length } : null };
+}
+// 처음 한 번: 예전에 하루 한 화씩 읽던 기록을 옮긴다. 오늘 전에 다 배운 화는 읽은 것으로 친다
+export function seedDone(stories, cards, today, lastRead) {
+  return Object.fromEntries([...learnedOn(stories, cards)].filter(([no, day]) => day < today || no <= (lastRead?.no || 0)));
+}

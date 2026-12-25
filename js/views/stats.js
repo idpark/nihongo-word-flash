@@ -21,8 +21,8 @@ export async function enter(app, alive) {
   app.className = 'stats';
   const head = `<div class="bar"><a class="icon" href="#/" aria-label="홈으로" style="color:inherit">${ICON.back}</a><h1>학습 진척</h1></div>`;
   if (!s.started) {
-    app.innerHTML = `${head}<section class="card empty"><p>아직 공부한 기록이 없습니다.</p><p class="sub">오늘의 학습을 시작하면 여기에 진척이 쌓입니다.</p>
-      <a class="primary" href="#/learn">오늘의 학습 시작</a></section>${levelsHTML(s)}`;
+    app.innerHTML = `${head}<section class="card empty"><p>아직 공부한 기록이 없습니다.</p><p class="sub">3분만 해 보면 여기에 진척이 쌓입니다.</p>
+      <a class="primary" href="#/learn">3분만 하기</a></section>${levelsHTML(s)}`;
     return;
   }
   app.innerHTML = `${head}

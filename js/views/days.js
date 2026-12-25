@@ -21,7 +21,7 @@ export async function enter(el, alive) {
   const today = dayKey();
   const [studied, cards] = await Promise.all([studyDays(), allCards()]);
   const live = cards.filter((c) => words.has(c.wid));
-  // 오늘은 아직 시작하지 않았어도 보여 준다. 남은 새 단어는 오늘의 학습에 나올 것과 같다
+  // 오늘은 아직 시작하지 않았어도 보여 준다. 남은 새 단어는 이번 세트에 나올 것과 같다
   const days = studied.includes(today) ? studied : [...studied, today];
   const left = (await plan(cards, today)).fresh.map((w) => w.id);
   if (!days.includes(d)) { if (alive()) showDays(days, live, left.length); return; }
@@ -61,7 +61,7 @@ function showDay(no, w, left) {
   app.className = `days${hideMean ? ' hide-mean' : ''}`;
   app.innerHTML = `<div class="bar">${back('#/days', '날짜 목록으로')}<h1 class="num">${no}일차 <span class="sub">${dateText(day)}</span></h1>
       <button class="quiet" data-do="mean" aria-pressed="${hideMean}">뜻 가리기</button></div>
-    ${left.length ? `<a class="primary go" href="#/learn">${w.fresh.length ? '이어서 배우기' : '오늘의 학습 시작'}</a>` : ''}
+    ${left.length ? `<a class="primary go" href="#/learn">${w.fresh.length ? '이어서 배우기' : '3분만 하기'}</a>` : ''}
     ${list.length ? `<a class="${left.length ? 'quiet' : 'primary'} go" href="#/days/${day}/cards">카드로 다시 보기</a><p class="sub note">테스트하지 않으므로 복습 일정은 바뀌지 않습니다.</p>` : ''}
     ${[...new Set([...w.fresh, ...left].map((id) => epOf.get(id)).filter(Boolean))].sort((a, b) => a - b).map((no) => `<a class="daylink" href="#/story/${no}"><span>📖 미나와 켄 ${no}화 <span lang="ja">${esc(stories[no - 1].title)}</span></span>${ICON.next}</a>`).join('')}
     ${rows('새로 배운 단어', w.fresh)}${rows('아직 안 한 단어', left)}${rows('복습한 단어', w.reviewed)}`;

@@ -17,14 +17,13 @@ export async function enter(app, alive) {
   app.innerHTML = `
     <div class="bar"><a class="icon" href="#/" aria-label="홈으로" style="color:inherit">${ICON.back}</a><h1>설정</h1></div>
     <h2>학습</h2><div class="set">
-      <label><span>하루 새 단어<span class="sub">한 단어마다 뜻·읽기·듣기 테스트가 생깁니다</span></span><input type="range" min="5" max="30" step="1" value="${settings.newPerDay}" data-k="newPerDay"><output class="num">${settings.newPerDay}</output></label>
-      <label><span>하루 목표 시간<span class="sub">넘치는 복습은 오래 밀린 것부터 내고 나머지는 다음 날로 미룹니다</span></span><select data-k="dailyMinutes" data-num>${[[10, '10분'], [15, '15분'], [20, '20분'], [30, '30분'], [0, '제한 없음']].map(([v, l]) => `<option value="${v}" ${settings.dailyMinutes === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label><span>하루 새 단어 최대<span class="sub">한 번(3분)에 3개까지 배웁니다. 더 하기를 눌러도 이 수를 넘지 않습니다</span></span><input type="range" min="3" max="30" step="1" value="${settings.newPerDay}" data-k="newPerDay"><output class="num">${settings.newPerDay}</output></label>
       <label><span>문자 표시<span class="sub">크게 보여 줄 글자</span></span><select data-k="script"><option value="kana" ${settings.script === 'kana' ? 'selected' : ''}>히라가나 중심</option><option value="kanji" ${settings.script === 'kanji' ? 'selected' : ''}>한자 중심</option></select></label>
       <label><span>이야기 후리가나<span class="sub">한자 중심일 때 이야기 전체 읽기에서 한자 위에 다는 읽기</span></span><select data-k="storyRuby">${[['new', '모르는 말만'], ['all', '모두'], ['none', '없음']].map(([v, l]) => `<option value="${v}" ${settings.storyRuby === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       ${check('selfGrade', '스스로 채점', '4지선다 대신 정답을 보고 알았음·몰랐음을 누릅니다')}
       ${check('romaji', '로마자 보기', '히라가나에 익숙해지면 끄세요')}
       ${check('accent', '악센트 보기', '높낮이와 박자 악보')}
-      <a class="t setlink" href="#/intro">학습 방법 다시 보기<span class="sub">보고 바로 테스트, 단계 사다리, 이야기</span></a>
+      <a class="t setlink" href="#/intro">학습 방법 다시 보기<span class="sub">3분만 하기, 단계 사다리, 이야기</span></a>
     </div>
     <h2>소리</h2><div class="set">
       ${check('autoplay', '자동으로 읽어 주기', '카드가 나올 때 단어를 들려줍니다')}

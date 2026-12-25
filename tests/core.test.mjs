@@ -29,12 +29,6 @@ test('새 단어 카드: 한자 단어는 뜻·읽기·듣기, 가나 단어는 
   assert.deepEqual(S.newTests({ id: 'w' }, T, true).map((c) => [c.type, c.step, c.due]), [['mean', 0, T], ['read', 0, T], ['listen', 2, S.addDays(T, 1)]]);
   assert.deepEqual(S.newTests({ id: 'w' }, T, false).map((c) => c.type), ['mean', 'listen']);
 });
-test('오늘 테스트: 복습(2단계 이상) 먼저, 오늘 남긴 것은 뒤, 내일 것은 빼기', () => {
-  const [m, r, l] = S.newTests({ id: 'w' }, T, true);
-  const old = { ...S.newTests({ id: 'v' }, '2026-12-01', false)[0], step: 4, due: T };
-  const q = S.dueTests([m, r, l, old, { ...old, id: 'x:mean', due: S.addDays(T, 2) }], T);
-  assert.deepEqual(q.map((c) => c.id), ['v:mean', ...[m, r].map((c) => c.id).sort((a, b) => S.hash(a + T) - S.hash(b + T))]);
-});
 test('예전 카드 옮기기: 복습 간격으로 단계, 밀린 것은 오늘, 듣기는 내일', () => {
   const A = { id: 'a:A', wid: 'a', type: 'A', start: '2026-12-10', due: '2026-12-20', last: '2026-12-13', ivl: 7, reps: 3, lapses: 0, relearn: false };
   const B = { ...A, id: 'a:B', type: 'B', ivl: 1 };
@@ -55,14 +49,9 @@ test('완성된 날까지 신규: 하루 15개, 레벨 비율 유지, 중복 없
   for (let d = 9; d < days - 1; d++) S.pickNew(words, started, 15).forEach((w) => { assert.ok(!started.has(w.id) && w.ex); started.add(w.id); });
   assert.ok(S.pickNew(words, started, 99).length <= 15);
 });
-test('신규 한도: 오늘 시작한 단어 수만큼 빼고, 밀리면 3개', () => {
+test('신규 한도: 오늘 시작한 단어 수만큼 뺀다', () => {
   const cards = [...S.newTests({ id: 'a' }, T, true), ...S.newTests({ id: 'b' }, T, false), ...S.newTests({ id: 'old' }, '2026-12-20', true)];
   assert.equal(S.newQuota({ limit: 15, cards, today: T }), 13);
-  assert.equal(S.newQuota({ limit: 15, throttled: true, cards, today: T }), 1);
-});
-test('연속 학습일', () => {
-  assert.equal(S.streak(['2026-12-19', '2026-12-20', '2026-12-21'], T), 3);
-  assert.equal(S.streak(['2026-12-19', '2026-12-20'], T), 0);
 });
 test('로마자', () => {
   for (const [k, pos, r] of [['ひと', 'n', 'hito'], ['ありがとう', 'int', 'arigatō'], ['きって', 'n', 'kitte'], ['おもう', 'v', 'omou'], ['とうきょう', 'n', 'tōkyō'],
@@ -220,32 +209,18 @@ test('문법 목록: 레벨 순서, 번호·형태가 겹치지 않음', () => {
   assert.deepEqual(G.map((g) => g.order), G.map((_, i) => i + 1));
 });
 
-test('오늘의 길: 시간 어림, 복습 한도, 다음 목표, 이번 주', async () => {
+test('시간 어림, 다음 목표, 이번 주', async () => {
   const D = await import('../js/today.js');
   assert.equal(D.secPerQuestion([]), D.DEFAULT_SEC);
   assert.equal(D.secPerQuestion(Array.from({ length: 11 }, (_, i) => ({ ok: true, ms: (i + 1) * 1000 }))), 6);
   assert.equal(D.secPerQuestion(Array.from({ length: 11 }, () => ({ ok: true, ms: 90000 }))), 20);
-  // 20분, 한 문제 6초, 새 단어 15개(테스트 45), 이야기 2분: (1200 - 120 - 180 - 270) / 6 = 105
-  assert.equal(D.reviewBudget({ minutes: 20, sec: 6, fresh: 15, freshQ: 45 }), 105);
-  assert.equal(D.reviewBudget({ minutes: 0, sec: 6, fresh: 15, freshQ: 45 }), null);
-  assert.equal(D.reviewBudget({ minutes: 10, sec: 20, fresh: 30, freshQ: 120 }), 20);
-  // 한도를 넘으면 오래 밀린 것부터 남기고 원래 순서는 지킨다
-  const due = [{ id: 'a', due: '2026-12-20' }, { id: 'b', due: '2026-12-01' }, { id: 'c', due: '2026-12-10' }];
-  assert.deepEqual(D.capDue(due, 2), { due: [due[1], due[2]], left: 1 });
-  assert.deepEqual(D.capDue(due, null), { due, left: 0 });
-  assert.deepEqual(D.nextGoal(0, 3362, 15), { goal: 50, prev: 0, left: 50, days: 4 });
-  assert.deepEqual(D.nextGoal(75, 3362, 15), { goal: 100, prev: 50, left: 25, days: 2 });
-  assert.equal(D.nextGoal(3100, 3362, 15).goal, 3362);
-  assert.equal(D.nextGoal(3362, 3362, 15).left, 0);
+  assert.deepEqual(D.nextGoal(0, 3362), { goal: 50, left: 50 });
+  assert.deepEqual(D.nextGoal(75, 3362), { goal: 100, left: 25 });
+  assert.equal(D.nextGoal(3100, 3362).goal, 3362);
+  assert.equal(D.nextGoal(3362, 3362).left, 0);
   // 2026-12-24는 목요일: 월요일 12-21부터
   const w = D.weekDots(['2026-12-21', '2026-12-23'], '2026-12-24');
-  assert.deepEqual(w.map((d) => d.day[9] + (d.done ? '●' : d.today ? '◎' : d.future ? '·' : '○')), ['1●', '2○', '3●', '4◎', '5·', '6·', '7·']);
-  const st = (o) => ({ review: { total: 1, done: 0, items: [{ t: 'test', id: 'x' }] }, chunks: [{ done: 0, items: [{ t: 'see' }, { t: 'test' }, { t: 'test' }] }], final: { total: 2, done: 0, items: [1, 2] }, words: 1, ...o });
-  const base = { sec: 6, storyNo: 3, storyLines: 15, noMore: false };
-  const [r, n, f, s] = D.stages({ st: st(), ...base, storyRead: false });
-  assert.deepEqual([r.count, r.done, n.words, n.left, n.count, n.done, f.count, s.done], [1, false, 1, 1, 2, false, 2, false]);
-  const none = { total: 0, done: 0, items: [] };
-  assert.equal(D.stages({ st: st({ review: none, chunks: [], final: none }), ...base, storyRead: true }).every((x) => x.done), true);
+  assert.deepEqual(w.map((d) => d.day[9] + (d.done ? '●' : d.today ? '◎' : '·')), ['1●', '2·', '3●', '4◎', '5·', '6·', '7·']);
 });
 
 test('지난 화 독해 문제: 다 배운 날부터 3일·14일 뒤, 틀리면 7일 뒤, 하루 1개', async () => {
@@ -265,49 +240,74 @@ test('지난 화 독해 문제: 다 배운 날부터 3일·14일 뒤, 틀리면 
     assert.equal(q.a.length, 4); assert.equal(new Set(q.a).size, 4);
     assert.ok(q.at.length && q.at.every((id) => s.lines.some((l) => l.id === id)), q.id);
   }
-  const D = await import('../js/today.js');
-  const [rev] = D.stages({ st: { review: { total: 1, done: 0, items: [{ t: 'read', qid: 'r1-2' }] }, chunks: [], final: { total: 0, done: 0, items: [] }, words: 0 }, sec: 6, storyNo: 0, storyLines: 0, storyRead: false, noMore: true });
-  assert.equal(rev.count, 1); assert.equal(rev.done, false); assert.equal(rev.sec, D.READ_SEC);
   const Q = await import('../js/quiz.js');
   const c = Q.readingChoices(real[0].quiz[0], 'x');
   assert.equal(c.filter((x) => x.ok).length, 1); assert.equal(c.find((x) => x.ok).text, real[0].quiz[0].a[0]);
 });
 
+test('3분 한 세트: 길이, 복습이 쌓이면 새 단어를 줄임, 오래 기다린 것부터', async () => {
+  const { makeSet, isEmpty } = await import('../js/session.js');
+  const old = (n) => Array.from({ length: n }, (_, i) => ({ id: `o${i >> 1}:${i % 2 ? 'read' : 'mean'}`, wid: `o${i >> 1}`, start: '2026-12-01', due: i < 4 ? '2026-12-10' : T, step: 3 }));
+  const fresh = Array.from({ length: 5 }, (_, i) => ({ id: `n${i}`, k: true }));
+  const set = (o) => makeSet({ today: T, n: 1, cards: [], log: [], fresh, reading: [], sec: 6, isKanji: (w) => w.k, ...o });
+  // 새 단어 3개(한자): (180 - 36 - 72) / 6 = 12
+  const a = set({ cards: old(30) });
+  assert.deepEqual([a.fresh.length, a.review.length], [3, 12]);
+  assert.ok(['o0', 'o1'].every((w) => a.review.some((id) => id.startsWith(w))));          // 오래 기다린 단어부터
+  assert.equal(new Set(a.review.map((id) => id.split(':')[0])).size, 12);                   // 같은 단어는 한 번만
+  assert.deepEqual([set({ cards: old(31) }).fresh.length, set({ cards: old(90) }).fresh.length, set({ reading: ['r1', 'r2'] }).fresh.length], [2, 1, 2]);
+  assert.equal(set({ cards: old(90), sec: 2 }).review.length, 20);                           // 쌓였으면 20문제까지
+  assert.equal(set({ cards: old(30), sec: 2 }).review.length, 15);                           // 아니면 빨라도 15문제까지
+  assert.equal(set({ cards: old(90), sec: 20 }).review.length >= 5, true);
+  assert.equal(set({ reading: ['r1', 'r2'] }).reading.length, 1);
+  assert.equal(isEmpty(set({ fresh: [] })), true);
+  // 배우다 만 단어와 오늘 틀린 복습은 복습이 아니라 마무리 확인으로
+  const c = set({ cards: [{ id: 'x:mean', wid: 'x', start: T, due: T, step: 1 }, { id: 'y:mean', wid: 'y', start: '2026-12-01', due: T, step: 1 }], log: [{ cid: 'y:mean', wid: 'y', ok: false, step: 1 }], fresh: [] });
+  assert.deepEqual([c.review, c.carry], [[], ['x:mean', 'y:mean']]);
+});
+
+test('이야기 열기: 15단어를 다 배운 화만 열리고, 읽지 않은 첫 화를 권한다', async () => {
+  const R = await import('../js/reading.js');
+  const stories = [{ no: 1, words: ['a', 'b'] }, { no: 2, words: ['c', 'd'] }, { no: 3, words: ['e', 'f'] }];
+  const cards = [['a', '2026-12-01'], ['b', '2026-12-02'], ['c', T], ['d', T], ['e', T]].map(([wid, start]) => ({ wid, start }));
+  const s = R.storyState(stories, cards, { 1: '2026-12-02' });
+  assert.deepEqual([s.unread.no, s.next.ep.no, s.next.left], [2, 3, 1]);
+  assert.equal(R.storyState(stories, cards, { 1: T, 2: T }).unread, null);
+  assert.deepEqual(R.seedDone(stories, cards, T, null), { 1: '2026-12-02' });              // 오늘 연 화는 아직 안 읽음
+  assert.deepEqual(R.seedDone(stories, cards, T, { no: 2 }), { 1: '2026-12-02', 2: T });
+});
+
 test('이어서 하기: 어디서 나갔다 와도 순서와 숫자가 같고, 단계마다 전체 수가 늘지 않는다', async () => {
-  const { makeSession, progress } = await import('../js/session.js');
-  const isKanji = (w) => w.k, W = new Map(Array.from({ length: 22 }, (_, i) => [`w${i}`, { id: `w${i}`, k: i % 2 === 0 }]));
-  const day0 = () => { // 예전 단어 10개(복습), 새 단어 12개
-    const cards = new Map();
-    for (let i = 0; i < 10; i++) cards.set(`w${i}:mean`, { id: `w${i}:mean`, wid: `w${i}`, type: 'mean', start: '2026-12-01', due: T, last: null, step: 3, reps: 3, lapses: 0 });
-    return cards;
-  };
-  const make = (cards, log, sig = 'a') => makeSession({ today: T, sig, cards: [...cards.values()], log, reading: log.some((r) => r.kind === 'reading') ? [] : ['r1'],
-    due: [...cards.values()].filter((c) => c.start !== T && c.due <= T).map((c) => c.id), fresh: Array.from({ length: 12 }, (_, i) => `w${i + 10}`).filter((id) => !cards.has(`${id}:mean`)) });
-  // again: 문제마다 저장된 것(목록·기록·카드)만으로 다시 계산. remake: 목록까지 다시 만든다 (설정을 바꿨을 때)
-  const run = ({ reload, remake }) => {
-    let cards = day0(), log = [], s = make(cards, log), n = 0;
-    const seq = [], totals = {};
-    for (;;) {
-      if (reload) { cards = new Map(JSON.parse(JSON.stringify([...cards]))); log = JSON.parse(JSON.stringify(log)); s = JSON.parse(JSON.stringify(s)); }
-      if (remake) s = make(cards, log, `b${n}`);
-      const now = progress(s, { cards, log, words: W, isKanji }).now;
-      if (!now) return { seq, cards, log };
-      const x = now.items[0], key = now.key + (now.no || '');
-      (totals[key] ??= new Set()).add(now.total);
-      assert.equal(totals[key].size, 1, `${key} 전체 수가 바뀜`);
-      seq.push(`${key}:${x.wid ?? x.id ?? x.qid}`);
-      assert.ok(++n < 200, '끝나지 않음');
-      if (x.t === 'read') log.push({ day: T, cid: x.qid, wid: '', q: 'reading', kind: 'reading', ok: false });
-      else if (x.t === 'see') { S.newTests(W.get(x.wid), T, isKanji(W.get(x.wid))).forEach((c) => cards.set(c.id, c)); log.push({ day: T, cid: `${x.wid}:see`, wid: x.wid, q: 'see' }); }
-      else { const c = cards.get(x.id), next = S.answer(c, n % 4 !== 0, T, { ms: 3000 }); cards.set(c.id, next); log.push({ day: T, cid: c.id, wid: c.wid, ok: n % 4 !== 0, step: next.step }); }
+  const { makeSet, isEmpty, progress } = await import('../js/session.js');
+  const isKanji = (w) => w.k, W = new Map(Array.from({ length: 40 }, (_, i) => [`w${i}`, { id: `w${i}`, k: i % 2 === 0 }]));
+  const run = (reload) => { // 하루에 세 세트. 복습 20개, 새 단어는 w20부터
+    let cards = new Map(Array.from({ length: 20 }, (_, i) => [`w${i}:mean`, { id: `w${i}:mean`, wid: `w${i}`, type: 'mean', start: '2026-12-01', due: T, last: null, step: 3, reps: 3, lapses: 0 }]));
+    let log = [], n = 0;
+    const seq = [], totals = {}, copy = (x) => JSON.parse(JSON.stringify(x));
+    for (let k = 1; k <= 3; k++) {
+      let s = makeSet({ today: T, n: k, cards: [...cards.values()], log, sec: 6, isKanji, reading: k === 1 ? ['r1'] : [], fresh: [...W.values()].slice(20).filter((w) => !cards.has(`${w.id}:mean`)) });
+      assert.equal(isEmpty(s), false);
+      assert.deepEqual(s.carry, []); // 앞 세트를 다 마쳤으면 남는 것이 없다
+      for (;;) {
+        if (reload) { cards = new Map(copy([...cards])); log = copy(log); s = copy(s); }
+        const now = progress(s, { cards, log, words: W, isKanji }).now;
+        if (!now) break;
+        const x = now.items[0], key = `${k}-${now.key}`;
+        (totals[key] ??= new Set()).add(now.total);
+        assert.equal(totals[key].size, 1, `${key} 전체 수가 바뀜`);
+        seq.push(`${key}:${x.wid ?? x.id ?? x.qid}`);
+        assert.ok(++n < 300, '끝나지 않음');
+        if (x.t === 'read') log.push({ day: T, cid: x.qid, wid: '', q: 'reading', kind: 'reading', ok: false });
+        else if (x.t === 'see') { S.newTests(W.get(x.wid), T, isKanji(W.get(x.wid))).forEach((c) => cards.set(c.id, c)); log.push({ day: T, cid: `${x.wid}:see`, wid: x.wid, q: 'see' }); }
+        else { const c = cards.get(x.id), next = S.answer(c, n % 4 !== 0, T, { ms: 3000 }); cards.set(c.id, next); log.push({ day: T, cid: c.id, wid: c.wid, ok: n % 4 !== 0, step: next.step }); }
+      }
     }
+    return { seq, cards };
   };
-  const a = run({});
-  assert.deepEqual(run({ reload: true }).seq, a.seq);
-  assert.deepEqual(run({ remake: true }).seq, a.seq);
-  const stagesSeen = [...new Set(a.seq.map((x) => x.split(':')[0]))];
-  assert.deepEqual(stagesSeen, ['review', 'new1', 'new2', 'new3', 'final']);
-  assert.deepEqual([...a.cards.values()].filter((c) => c.due <= T), []); // 남은 문제 없음
-  const review = a.seq.filter((x) => x.startsWith('review'));
-  assert.equal(new Set(review).size, review.length); // 틀린 복습은 복습에서 다시 나오지 않는다
+  const a = run(false);
+  assert.deepEqual(run(true).seq, a.seq);
+  assert.deepEqual([...new Set(a.seq.map((x) => x.split(':')[0]))].slice(0, 6), ['1-review', '1-new', '1-final', '2-review', '2-new', '2-final']);
+  assert.deepEqual([...a.cards.values()].filter((c) => c.start === T && c.due <= T), []);
+  const review = a.seq.filter((x) => x.includes('review'));
+  assert.equal(new Set(review.map((x) => x.split(':')[1])).size, review.length); // 틀린 복습은 복습에서 다시 나오지 않는다
 });

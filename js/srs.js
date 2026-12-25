@@ -1,5 +1,4 @@
 // 학습 일정: 단계 사다리 테스트. DOM·DB를 모르는 순수 함수만 둔다.
-export const TOTAL_GUARD = 150; // 복습 테스트가 이보다 많이 밀리면 신규를 줄인다
 const ROLLOVER = 4 * 3600e3;    // 새벽 4시까지는 전날 공부로 친다
 
 export function dayKey(t = Date.now()) {
@@ -41,13 +40,6 @@ export function answer(c, ok, today, { ms } = {}) {
   n.step = Math.min(MAX_STEP, ms > SLOW_MS && c.step >= 2 ? c.step : c.step + 1);
   n.due = addDays(today, GAPS[n.step]);
   return n;
-}
-
-// 오늘 풀 테스트: 예전 단어 복습(2단계 이상)을 먼저 섞어 내고, 오늘 배우다 남긴 것(0·1단계)은 뒤에
-export function dueTests(cards, today) {
-  const key = (c) => hash(c.id + today);
-  return cards.filter((c) => c.due <= today && TESTS.includes(c.type))
-    .sort((a, b) => (a.step < 2) - (b.step < 2) || key(a) - key(b));
 }
 
 // 예전 카드(A·B·E, SM-2)를 테스트 카드로 옮긴다. 복습 간격으로 시작 단계를 정한다
@@ -95,9 +87,9 @@ export function pickNew(words, startedIds, count) {
 }
 
 // 오늘 새로 시작한 단어 수만큼 뺀다
-export function newQuota({ limit, throttled, cards, today }) {
+export function newQuota({ limit, cards, today }) {
   const started = new Set(cards.filter((c) => c.start === today).map((c) => c.wid)).size;
-  return Math.max(0, (throttled ? Math.min(3, limit) : limit) - started);
+  return Math.max(0, limit - started);
 }
 
 // 그날 처음 배운 단어(배운 순서)와 복습한 단어를 나눈다
@@ -108,11 +100,4 @@ export function dayWords(cards, reviews, day) {
     fresh: [...new Set([...order.filter((id) => mine.has(id)), ...mine])],
     reviewed: order.filter((id) => !mine.has(id)),
   };
-}
-
-export function streak(days, today) {
-  const set = new Set(days);
-  let d = set.has(today) ? today : addDays(today, -1), n = 0;
-  while (set.has(d)) { n++; d = addDays(d, -1); }
-  return n;
 }
